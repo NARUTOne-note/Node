@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>集群存储怎么选 · 磁盘、RAID、分布式存储与 PVC</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root { color-scheme: dark; }
+    body { font-family: 'JetBrains Mono', monospace; background: #020617; min-height: 100vh; padding: 2rem; color: white; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .doc-nav { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.25rem; font-size: 0.75rem; }
+    .doc-nav a { color: #94a3b8; text-decoration: none; } .doc-nav a:hover { color: #22d3ee; } .doc-nav strong { color: #a78bfa; font-weight: 500; }
+    .header { margin-bottom: 2rem; } .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #a78bfa; border-radius: 50%; animation: pulse 2s infinite; flex-shrink: 0; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; } .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; line-height: 1.6; }
+    .diagram-container { background: rgba(15,23,42,0.5); border-radius: 1rem; border: 1px solid #1e293b; padding: 1.5rem; overflow-x: auto; }
+    svg { width: 100%; min-width: 900px; display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 2rem; }
+    .card { background: rgba(15,23,42,0.5); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; } .card-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.cyan { background: #22d3ee; } .card-dot.emerald { background: #34d399; } .card-dot.violet { background: #a78bfa; } .card-dot.amber { background: #fbbf24; } .card-dot.rose { background: #fb7185; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; } .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; } .card li { margin-bottom: 0.375rem; line-height: 1.6; }
+    .section { margin-top: 2.5rem; } .section h2 { font-size: 1.05rem; margin-bottom: 0.5rem; } .section h3 { font-size: 0.85rem; margin: 1.25rem 0 0.5rem; color: #e2e8f0; }
+    .section > p, .section > ul { color: #94a3b8; font-size: 0.8rem; margin-bottom: 1rem; line-height: 1.75; } .section > ul { padding-left: 1.25rem; } .section li { margin-bottom: 0.35rem; }
+    .table-wrap { overflow-x: auto; border-radius: 0.75rem; border: 1px solid #1e293b; }
+    table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 0.78rem; background: rgba(15,23,42,0.5); }
+    th, td { padding: 0.65rem 0.75rem; text-align: left; border-bottom: 1px solid #1e293b; vertical-align: top; line-height: 1.6; } tr:last-child td { border-bottom: none; }
+    th { color: #e2e8f0; background: rgba(30,41,59,0.6); font-weight: 600; } td { color: #94a3b8; } td strong { color: #e2e8f0; font-weight: 500; }
+    .example { margin-top: 1rem; background: rgba(8,51,68,0.2); border: 1px dashed #22d3ee; border-radius: 0.75rem; padding: 1rem 1.25rem; color: #94a3b8; font-size: 0.78rem; line-height: 1.75; }
+    .example h3 { color: #22d3ee; font-size: 0.85rem; margin: 0 0 0.5rem; } .warning { border-color: #fbbf24; background: rgba(120,53,15,0.12); } .warning h3 { color: #fbbf24; }
+    code { color: #a5f3fc; background: rgba(8,51,68,0.45); border-radius: 0.25rem; padding: 0.08rem 0.3rem; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; line-height: 1.7; }
+    .toolbar { display: flex; gap: 0.5rem; margin-left: auto; flex-shrink: 0; align-items: center; } .toolbar-toggle { background: transparent; border: none; color: #475569; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0.25rem 0.5rem; border-radius: 0.375rem; }
+    .toolbar-toggle:hover { color: #94a3b8; background: rgba(30,41,59,0.5); } .toolbar-actions { display: none; gap: 0.5rem; } .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button { background: rgba(30,41,59,0.8); border: 1px solid #334155; color: #94a3b8; padding: 0.375rem 0.75rem; border-radius: 0.375rem; font-family: inherit; font-size: 0.75rem; cursor: pointer; white-space: nowrap; } .toolbar-actions button:hover { background: rgba(51,65,85,0.8); color: white; }
+    @media (max-width: 640px) { body { padding: 1rem; } h1 { font-size: 1.15rem; } .subtitle { margin-left: 0; } .header-row { flex-wrap: wrap; } .toolbar { margin-left: 0; } }
+    @media print { body { background: #020617; padding: 1rem; } .toolbar, .doc-nav { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="container" id="report-container">
+    <nav class="doc-nav"><a href="./README.md">← 集群笔记索引</a><a href="./cluster-overview.html">总览</a><a href="./server-sizing.html">选型</a><a href="./cluster-network.html">网络</a><strong>存储</strong><a href="./cluster-operations.html">运维</a></nav>
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div><h1>集群存储怎么选：快、够大、坏盘不丢，是三件事</h1>
+        <div class="toolbar"><div class="toolbar-actions"><button onclick="copyAsImage(this)">📋 Copy</button><button onclick="downloadPNG(this)">🖼️ PNG</button><button onclick="downloadPDF(this)">📄 PDF</button></div><button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Export options" aria-label="Export options">⋯</button></div>
+      </div>
+      <p class="subtitle">从一次写入出发，理解 HDD / SSD / NVMe、块 / 文件 / 对象、RAID / 副本 / 纠删码，以及 Kubernetes 的 PV / PVC</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 790" role="img" aria-labelledby="storage-main-title storage-main-desc">
+        <title id="storage-main-title">集群存储完整路径</title><desc id="storage-main-desc">应用写入经过操作系统和存储接口，到达本地或分布式存储，再落到跨故障域的磁盘。旁边对比块、文件、对象三种接口，以及副本和纠删码。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#64748b"/></marker>
+          <marker id="arrow-violet" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#a78bfa"/></marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0L0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern>
+        </defs>
+        <rect width="1000" height="790" fill="url(#grid)"/>
+
+        <text x="36" y="34" fill="white" font-size="12" font-weight="600">① 一次“保存成功”，数据要走过哪些层？</text>
+        <rect x="36" y="52" width="928" height="250" rx="10" fill="rgba(76,29,149,0.1)" stroke="#a78bfa" stroke-dasharray="7,4"/>
+        <rect x="62" y="78" width="164" height="64" rx="7" fill="rgba(8,51,68,0.45)" stroke="#22d3ee"/>
+        <text x="144" y="101" fill="white" font-size="10" text-anchor="middle">应用 / 数据库</text><text x="144" y="122" fill="#94a3b8" font-size="8" text-anchor="middle">write / flush / fsync</text>
+        <rect x="278" y="78" width="184" height="64" rx="7" fill="rgba(30,41,59,0.6)" stroke="#94a3b8"/>
+        <text x="370" y="99" fill="white" font-size="10" text-anchor="middle">操作系统 + 文件系统</text><text x="370" y="120" fill="#94a3b8" font-size="8" text-anchor="middle">Page Cache · Journal · LVM</text>
+        <rect x="514" y="78" width="184" height="64" rx="7" fill="rgba(76,29,149,0.4)" stroke="#a78bfa"/>
+        <text x="606" y="99" fill="white" font-size="10" text-anchor="middle">卷 / 块设备 / CSI</text><text x="606" y="120" fill="#94a3b8" font-size="8" text-anchor="middle">本地盘 · SAN · Ceph 等</text>
+        <rect x="750" y="78" width="188" height="64" rx="7" fill="rgba(120,53,15,0.3)" stroke="#fbbf24"/>
+        <text x="844" y="99" fill="white" font-size="10" text-anchor="middle">持久化介质</text><text x="844" y="120" fill="#94a3b8" font-size="8" text-anchor="middle">HDD · SATA SSD · NVMe</text>
+        <path d="M226 110H274M462 110H510M698 110H746" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <rect x="62" y="166" width="408" height="104" rx="7" fill="rgba(136,19,55,0.2)" stroke="#fb7185"/>
+        <text x="80" y="190" fill="#fb7185" font-size="10" font-weight="600">最容易误解：write 返回 ≠ 已落到持久介质</text>
+        <text x="80" y="213" fill="#94a3b8" font-size="8">数据可能还在应用缓冲区、OS Page Cache、RAID 卡缓存或磁盘缓存。</text>
+        <text x="80" y="234" fill="#94a3b8" font-size="8">数据库用 WAL、flush / fsync 和提交协议明确持久性边界。</text>
+        <text x="80" y="254" fill="#94a3b8" font-size="8">掉电保护、缓存策略与确认语义必须一起验证。</text>
+        <rect x="502" y="166" width="436" height="104" rx="7" fill="rgba(8,51,68,0.2)" stroke="#22d3ee"/>
+        <text x="520" y="190" fill="#22d3ee" font-size="10" font-weight="600">三个性能问题要分别问</text>
+        <text x="520" y="214" fill="#94a3b8" font-size="9">延迟：一次 IO 等多久？看平均、p95、p99</text>
+        <text x="520" y="235" fill="#94a3b8" font-size="9">IOPS：每秒完成多少次？随机小读写重点看</text>
+        <text x="520" y="256" fill="#94a3b8" font-size="9">吞吐：每秒搬多少 MB / GB？顺序大 IO 重点看</text>
+
+        <text x="36" y="340" fill="white" font-size="12" font-weight="600">② 应用通过哪种“接口”使用存储？</text>
+        <rect x="36" y="360" width="288" height="142" rx="8" fill="rgba(8,51,68,0.35)" stroke="#22d3ee"/>
+        <text x="180" y="385" fill="white" font-size="11" text-anchor="middle">块存储 Block</text><text x="180" y="408" fill="#94a3b8" font-size="8" text-anchor="middle">像一块空白硬盘：分区、格式化后使用</text><text x="180" y="431" fill="#94a3b8" font-size="8" text-anchor="middle">数据库卷、虚拟机系统盘、PV</text><text x="180" y="457" fill="#22d3ee" font-size="8" text-anchor="middle">低层、灵活；共享与挂载语义需单独处理</text>
+        <rect x="356" y="360" width="288" height="142" rx="8" fill="rgba(6,78,59,0.3)" stroke="#34d399"/>
+        <text x="500" y="385" fill="white" font-size="11" text-anchor="middle">文件存储 File</text><text x="500" y="408" fill="#94a3b8" font-size="8" text-anchor="middle">目录 + 文件，常见 NFS / SMB 接口</text><text x="500" y="431" fill="#94a3b8" font-size="8" text-anchor="middle">共享资料、用户目录、部分 RWX 场景</text><text x="500" y="457" fill="#34d399" font-size="8" text-anchor="middle">易共享；锁、权限、一致性要按协议验证</text>
+        <rect x="676" y="360" width="288" height="142" rx="8" fill="rgba(76,29,149,0.35)" stroke="#a78bfa"/>
+        <text x="820" y="385" fill="white" font-size="11" text-anchor="middle">对象存储 Object</text><text x="820" y="408" fill="#94a3b8" font-size="8" text-anchor="middle">Key + 数据 + Metadata，常用 HTTP API</text><text x="820" y="431" fill="#94a3b8" font-size="8" text-anchor="middle">图片、日志归档、备份、数据湖</text><text x="820" y="457" fill="#a78bfa" font-size="8" text-anchor="middle">大规模友好；不是传统 POSIX 文件系统</text>
+
+        <text x="36" y="542" fill="white" font-size="12" font-weight="600">③ 分布式存储：把多块盘组织成一个带故障域的资源池</text>
+        <rect x="36" y="560" width="928" height="172" rx="10" fill="rgba(6,78,59,0.1)" stroke="#34d399" stroke-dasharray="7,4"/>
+        <rect x="62" y="582" width="180" height="48" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399"/><text x="152" y="610" fill="white" font-size="9" text-anchor="middle">客户端 / 存储网关</text>
+        <rect x="292" y="582" width="168" height="48" rx="6" fill="rgba(30,41,59,0.55)" stroke="#94a3b8"/><text x="376" y="602" fill="white" font-size="9" text-anchor="middle">元数据 / 放置规则</text><text x="376" y="619" fill="#94a3b8" font-size="7" text-anchor="middle">谁管理也需要高可用</text>
+        <rect x="510" y="582" width="128" height="48" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa"/><text x="574" y="603" fill="white" font-size="9" text-anchor="middle">副本 Replica</text><text x="574" y="619" fill="#94a3b8" font-size="7" text-anchor="middle">同数据放多份</text>
+        <rect x="678" y="582" width="260" height="48" rx="6" fill="rgba(120,53,15,0.3)" stroke="#fbbf24"/><text x="808" y="603" fill="white" font-size="9" text-anchor="middle">纠删码 Erasure Coding</text><text x="808" y="619" fill="#94a3b8" font-size="7" text-anchor="middle">k 数据块 + m 校验块</text>
+        <path d="M242 606H288M460 606H506M638 606H674" stroke="#64748b" marker-end="url(#arrow)"/>
+        <rect x="86" y="660" width="236" height="48" rx="6" fill="rgba(30,41,59,0.65)" stroke="#64748b"/><rect x="382" y="660" width="236" height="48" rx="6" fill="rgba(30,41,59,0.65)" stroke="#64748b"/><rect x="678" y="660" width="236" height="48" rx="6" fill="rgba(30,41,59,0.65)" stroke="#64748b"/>
+        <text x="204" y="681" fill="white" font-size="9" text-anchor="middle">机架 A：OSD / 磁盘</text><text x="500" y="681" fill="white" font-size="9" text-anchor="middle">机架 B：OSD / 磁盘</text><text x="796" y="681" fill="white" font-size="9" text-anchor="middle">机架 C：OSD / 磁盘</text>
+        <text x="204" y="699" fill="#94a3b8" font-size="7" text-anchor="middle">数据分片 A</text><text x="500" y="699" fill="#94a3b8" font-size="7" text-anchor="middle">数据分片 B</text><text x="796" y="699" fill="#94a3b8" font-size="7" text-anchor="middle">数据分片 C</text>
+        <path d="M574 630L204 656M574 630L500 656M808 630L796 656" fill="none" stroke="#a78bfa" stroke-width="1.2" marker-end="url(#arrow-violet)"/>
+        <text x="500" y="762" fill="#475569" font-size="8" text-anchor="middle">副本或纠删码跨节点、机架放置；坏盘后的重建还会消耗网络、IO 和容量余量。</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>先分清介质、接口、协议</h3></div><ul><li>• HDD：磁性盘片与机械寻道，容量成本低</li><li>• SSD：闪存介质，没有机械寻道</li><li>• SATA / SAS：接口及配套协议体系</li><li>• PCIe：高速总线，不是闪存介质</li><li>• NVMe：跑在 PCIe 等载体上的存储协议</li><li>• “NVMe 盘”通常指 NVMe SSD</li></ul></div>
+      <div class="card"><div class="card-header"><div class="card-dot violet"></div><h3>四个性能指标一起看</h3></div><ul><li>• Latency：一次 IO 的等待时间</li><li>• IOPS：每秒 IO 次数</li><li>• Throughput：每秒数据量 MB/s</li><li>• Queue Depth：排队中的 IO 数量</li><li>• 块大小、读写比、随机/顺序都会改变结果</li><li>• 厂商峰值不能直接当应用实测值</li></ul></div>
+      <div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>三种保护解决不同问题</h3></div><ul><li>• RAID / 副本 / 纠删码：提高硬件故障时的可用性或持久性</li><li>• 快照：保留某时刻视图，便于回滚</li><li>• 备份：独立保存，应对误删、损坏与灾难</li><li>• 复制可能把误删也复制过去</li><li>• 快照可能与原数据共用故障域</li><li>• 所以 RAID 和快照都不能替代备份</li></ul></div>
+      <div class="card"><div class="card-header"><div class="card-dot amber"></div><h3>选型先看应用</h3></div><ul><li>• 数据库：低延迟、稳定尾延迟、正确 fsync</li><li>• 日志 / 视频：顺序吞吐、容量和生命周期</li><li>• 共享文件：多客户端访问、锁与权限</li><li>• 备份：成本、不可变性、恢复速度</li><li>• AI 训练：并行吞吐、元数据与小文件能力</li><li>• 不要只按“每 TB 价格”做选择</li></ul></div>
+    </div>
+
+    <div class="section">
+      <h2>一、块、文件、对象：没有绝对优劣，只有接口是否匹配</h2>
+      <div class="table-wrap"><table>
+        <tr><th>类型</th><th>应用看到什么</th><th>常见实现 / 场景</th><th>特别注意</th></tr>
+        <tr><td><strong>本地块设备 / DAS</strong></td><td>服务器直接连接的一块盘</td><td>本地 NVMe、临时缓存、单节点高性能数据库</td><td>节点坏时数据可能随节点不可达；持久性靠应用复制或外部备份</td></tr>
+        <tr><td><strong>SAN 块存储</strong></td><td>远程提供的 LUN / 块设备，由客户端格式化</td><td>光纤通道或 iSCSI SAN、虚拟化数据存储</td><td>多主机同时挂载需要集群文件系统或应用协调，不能当普通共享目录</td></tr>
+        <tr><td><strong>NAS 文件存储</strong></td><td>网络共享目录和文件</td><td>NFS / SMB、共享工作目录、部分 Kubernetes RWX</td><td>锁、权限映射、网络抖动、服务端可用性和一致性语义</td></tr>
+        <tr><td><strong>对象存储</strong></td><td>Bucket、Key、Object 与元数据</td><td>S3 兼容 API、备份、静态资源、数据湖</td><td>常用整对象覆盖而非原地修改；重命名和目录语义与 POSIX 不同</td></tr>
+        <tr><td><strong>分布式存储</strong></td><td>可以对外提供块、文件、对象中的一种或多种</td><td>Ceph 等把多节点磁盘组成资源池</td><td>“分布式”描述实现方式，不是一种独立的应用接口</td></tr>
+      </table></div>
+      <p>对象存储通过 FUSE 等工具也能“看起来像目录”，但这不会自动获得完整 POSIX 性能和语义。数据库更不能因为对象存储便宜就直接把数据文件放上去，应使用其支持的存储接口与持久化机制。</p>
+    </div>
+
+    <div class="section">
+      <h2>二、RAID：一台机器或一台阵列里的盘怎样互相保护</h2>
+      <p>以下容量按同容量磁盘的理想情况估算，实际还要扣除格式化、元数据、热备盘和厂商计量差异。RAID 的故障容忍针对一个阵列内特定磁盘组合，不代表任意坏盘都没事。</p>
+      <div class="table-wrap"><table>
+        <tr><th>级别</th><th>最少盘数</th><th>理想可用容量</th><th>故障容忍</th><th>典型取舍</th></tr>
+        <tr><td><strong>RAID 0</strong></td><td>2</td><td>N × 单盘</td><td>无；任一盘坏，整组数据受损</td><td>性能与容量高，但不能叫冗余，适合可重建临时数据</td></tr>
+        <tr><td><strong>RAID 1</strong></td><td>2</td><td>通常等于单盘（两盘镜像）</td><td>镜像中允许一盘故障</td><td>简单、读性能好，容量成本较高</td></tr>
+        <tr><td><strong>RAID 5</strong></td><td>3</td><td>(N−1) × 单盘</td><td>一组中一盘</td><td>容量效率较高；随机小写有校验开销，大盘重建窗口需谨慎评估</td></tr>
+        <tr><td><strong>RAID 6</strong></td><td>4</td><td>(N−2) × 单盘</td><td>一组中任意两盘</td><td>比 RAID 5 多一份校验，写开销通常更高，适合容量型阵列</td></tr>
+        <tr><td><strong>RAID 10</strong></td><td>4，通常偶数</td><td>N ÷ 2 × 单盘</td><td>每个镜像对可坏一盘；不是任意两盘</td><td>随机 IO 和重建表现常较好，但可用容量约一半</td></tr>
+      </table></div>
+      <div class="example warning"><h3>热备盘、重建和 scrub 是什么？</h3>热备盘在故障后接替成员盘，不会在原故障发生前增加该阵列的冗余级别；重建期间性能会下降，剩余盘也承受额外压力。Scrub 主动读取并校验数据，帮助发现静默损坏。应监控降级阵列、重建进度、介质错误和 scrub 结果，而不是只监控“磁盘是否存在”。</div>
+    </div>
+
+    <div class="section">
+      <h2>三、副本与纠删码：跨节点保护数据</h2>
+      <div class="table-wrap"><table>
+        <tr><th>方式</th><th>怎么保存</th><th>空间开销</th><th>优势</th><th>代价与限制</th></tr>
+        <tr><td><strong>三副本</strong></td><td>同一份数据放在三个独立故障域</td><td>约 3 倍原始数据，未计其他开销</td><td>读取和修复路径直观，随机 IO 常较好</td><td>容量成本高；写延迟受副本确认策略与慢节点影响</td></tr>
+        <tr><td><strong>纠删码 k+m</strong></td><td>数据分成 k 块，再算 m 个校验块，分开放置</td><td>理想约 (k+m) ÷ k，例如 8+3 ≈ 1.375 倍</td><td>容量效率通常高于多副本</td><td>小写、部分条带重写和重建更复杂，CPU、网络和延迟开销更高</td></tr>
+        <tr><td><strong>跨地域复制</strong></td><td>把副本或对象复制到另一个地域</td><td>另算一份或多份容量及传输成本</td><td>应对整个站点灾难</td><td>同步受 RTT 影响；异步存在 RPO，不是零数据丢失</td></tr>
+      </table></div>
+      <p>以 8+3 纠删码为例，一个完整条带通常可在任意 3 个分片缺失时恢复，但前提是放置规则确实跨独立故障域，且恢复期间没有超过容忍能力的新故障。<strong>“允许坏三块”不等于整个集群任意坏三台都永远安全</strong>，还要结合条带分布、元数据冗余和当前健康状态。</p>
+      <div class="example"><h3>为什么分布式存储需要空闲容量？</h3>坏盘后，系统要把缺失副本或分片重新写到其他磁盘。若所有盘已经接近写满，就没有足够空间完成重建。容量水位、单点故障后的再均衡、恢复速率和维护窗口必须一起规划；生产环境通常会把安全水位设得低于 100%，具体阈值按系统与故障模型确定。</div>
+    </div>
+
+    <div class="section">
+      <h2>四、容量与性能：把逻辑数据量换算成真实资源</h2>
+      <div class="example"><h3>容量例：三副本 + 增长 + 安全水位</h3><strong>原始磁盘容量 ≈ 当前逻辑数据 × 增长系数 × 副本数 ÷ 目标使用率</strong><br>当前有效数据 20TB，规划期内增长到 1.5 倍，三副本，目标使用率 70%：<br><strong>20 × 1.5 × 3 ÷ 0.7 ≈ 128.6TB 原始容量</strong>。<br>这还没有单独计入格式化与元数据差异、快照、临时重建空间、热备盘和独立备份。TB（10¹² 字节）与 TiB（2⁴⁰ 字节）也不能混用。</div>
+      <div class="example"><h3>性能例：IOPS 和吞吐不是同一个指标</h3><strong>吞吐 ≈ IOPS × 平均 IO 大小</strong><br>10,000 IOPS × 4KiB ≈ 40MiB/s：次数多但每次很小。<br>1,000 IOPS × 1MiB ≈ 1,000MiB/s：次数较少但每次很大。<br>若应用有 20,000 次逻辑 IO/s，其中写占 40%，简单三副本且先忽略元数据、日志与恢复开销，则后端基础负载约为 12,000 读 + 8,000 × 3 写 = <strong>36,000 IO/s</strong>。真实系统还需加入写放大、WAL、COW、校验和重建流量。</div>
+      <div class="table-wrap"><table>
+        <tr><th>测试维度</th><th>必须固定的条件</th><th>为什么</th></tr>
+        <tr><td><strong>随机 / 顺序</strong></td><td>4KiB 随机、1MiB 顺序等负载模型</td><td>同一设备在不同模型下结果可能相差巨大</td></tr>
+        <tr><td><strong>读写比例</strong></td><td>例如 70:30，以及是否启用压缩、校验、副本</td><td>写通常有额外日志、校验或复制开销</td></tr>
+        <tr><td><strong>队列深度 / 并发</strong></td><td>单线程低队列与应用真实并发分别测试</td><td>高队列可刷高吞吐，却可能显著增加延迟</td></tr>
+        <tr><td><strong>数据量与时长</strong></td><td>超过缓存的工作集，足够长的稳态测试</td><td>短测可能只命中缓存或 SSD 初始状态</td></tr>
+        <tr><td><strong>故障状态</strong></td><td>坏一盘、坏一节点、重建中的 p95/p99</td><td>健康时达标，不代表降级时还能满足 SLO</td></tr>
+      </table></div>
+      <p>可以用 <code>fio</code> 做基准测试，但它会直接写测试目标，误用可能销毁数据。只能对明确授权的空白测试设备或测试文件运行，先核对设备名、路径、容量与备份，不在生产数据盘上照抄命令。</p>
+    </div>
+
+    <div class="section">
+      <h2>五、Kubernetes 存储：PVC 是申请单，PV 是实际资源</h2>
+      <div class="diagram-container">
+        <svg viewBox="0 0 1000 470" role="img" aria-labelledby="pvc-title pvc-desc">
+          <title id="pvc-title">Kubernetes 动态卷供给与备份</title><desc id="pvc-desc">PVC 引用 StorageClass，由 CSI 向存储后端申请卷并形成 PV，Pod 挂载 PVC；StatefulSet 为每个副本保留独立稳定卷，备份写入独立系统。</desc>
+          <defs><marker id="pvc-arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#64748b"/></marker><pattern id="pvc-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0L0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern></defs>
+          <rect width="1000" height="470" fill="url(#pvc-grid)"/>
+          <text x="34" y="34" fill="white" font-size="12" font-weight="600">动态供给：应用说“要什么”，存储系统负责“怎么给”</text>
+          <rect x="36" y="62" width="144" height="72" rx="7" fill="rgba(8,51,68,0.4)" stroke="#22d3ee"/><text x="108" y="87" fill="white" font-size="10" text-anchor="middle">PVC 申请</text><text x="108" y="109" fill="#94a3b8" font-size="8" text-anchor="middle">大小 · 访问模式 · 类</text>
+          <rect x="220" y="62" width="164" height="72" rx="7" fill="rgba(76,29,149,0.4)" stroke="#a78bfa"/><text x="302" y="87" fill="white" font-size="10" text-anchor="middle">StorageClass</text><text x="302" y="109" fill="#94a3b8" font-size="8" text-anchor="middle">供给器 · 参数 · 回收策略</text>
+          <rect x="424" y="62" width="144" height="72" rx="7" fill="rgba(6,78,59,0.35)" stroke="#34d399"/><text x="496" y="87" fill="white" font-size="10" text-anchor="middle">CSI 驱动</text><text x="496" y="109" fill="#94a3b8" font-size="8" text-anchor="middle">创建 · 挂载 · 扩容</text>
+          <rect x="608" y="62" width="144" height="72" rx="7" fill="rgba(120,53,15,0.3)" stroke="#fbbf24"/><text x="680" y="87" fill="white" font-size="10" text-anchor="middle">存储后端</text><text x="680" y="109" fill="#94a3b8" font-size="8" text-anchor="middle">SAN · Ceph · 云盘 · NAS</text>
+          <rect x="792" y="62" width="172" height="72" rx="7" fill="rgba(76,29,149,0.25)" stroke="#a78bfa"/><text x="878" y="87" fill="white" font-size="10" text-anchor="middle">PV 实际卷</text><text x="878" y="109" fill="#94a3b8" font-size="8" text-anchor="middle">与 PVC 绑定</text>
+          <path d="M180 98H216M384 98H420M568 98H604M752 98H788" stroke="#64748b" stroke-width="1.5" marker-end="url(#pvc-arrow)"/>
+          <path d="M108 134V166H878V138" fill="none" stroke="#22d3ee" stroke-width="1.2" stroke-dasharray="5,4"/>
+          <rect x="36" y="198" width="440" height="172" rx="8" fill="rgba(8,51,68,0.2)" stroke="#22d3ee"/>
+          <text x="56" y="224" fill="#22d3ee" font-size="10" font-weight="600">StatefulSet：身份和存储都稳定</text>
+          <rect x="58" y="246" width="116" height="44" rx="5" fill="rgba(30,41,59,0.65)" stroke="#94a3b8"/><rect x="194" y="246" width="116" height="44" rx="5" fill="rgba(30,41,59,0.65)" stroke="#94a3b8"/><rect x="330" y="246" width="116" height="44" rx="5" fill="rgba(30,41,59,0.65)" stroke="#94a3b8"/>
+          <text x="116" y="273" fill="white" font-size="9" text-anchor="middle">db-0 + data-0</text><text x="252" y="273" fill="white" font-size="9" text-anchor="middle">db-1 + data-1</text><text x="388" y="273" fill="white" font-size="9" text-anchor="middle">db-2 + data-2</text>
+          <text x="56" y="319" fill="#94a3b8" font-size="8">Pod 重建后仍挂回各自 PVC；三个卷不能混用。</text><text x="56" y="342" fill="#94a3b8" font-size="8">但应用自身仍需主从、共识或分片等复制机制。</text>
+          <rect x="516" y="198" width="448" height="172" rx="8" fill="rgba(136,19,55,0.18)" stroke="#fb7185"/>
+          <text x="536" y="224" fill="#fb7185" font-size="10" font-weight="600">PV / 快照仍在原存储系统里</text>
+          <rect x="540" y="248" width="152" height="58" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa"/><text x="616" y="273" fill="white" font-size="9" text-anchor="middle">卷快照 / 数据导出</text><text x="616" y="292" fill="#94a3b8" font-size="7" text-anchor="middle">崩溃一致或应用一致</text>
+          <rect x="758" y="248" width="174" height="58" rx="6" fill="rgba(120,53,15,0.3)" stroke="#fbbf24"/><text x="845" y="273" fill="white" font-size="9" text-anchor="middle">独立备份系统</text><text x="845" y="292" fill="#94a3b8" font-size="7" text-anchor="middle">异地 · 不可变 · 定期恢复</text>
+          <path d="M692 277H754" stroke="#64748b" marker-end="url(#pvc-arrow)"/>
+          <text x="536" y="335" fill="#94a3b8" font-size="8">K8s 资源清单、etcd 与业务数据要分别制定恢复方案。</text>
+          <text x="500" y="428" fill="#475569" font-size="8" text-anchor="middle">PVC 的访问模式是能力声明，不会自动让任意块存储支持安全的多节点写入。</text>
+        </svg>
+      </div>
+      <div class="table-wrap"><table>
+        <tr><th>概念</th><th>一句话解释</th><th>使用时要确认</th></tr>
+        <tr><td><strong>PV</strong></td><td>集群里的一段实际存储资源</td><td>容量、后端位置、访问模式、回收策略、绑定关系</td></tr>
+        <tr><td><strong>PVC</strong></td><td>工作负载对存储的申请</td><td>StorageClass、大小、访问模式；扩容是否受后端和文件系统支持</td></tr>
+        <tr><td><strong>StorageClass</strong></td><td>定义动态供给的“套餐”</td><td>CSI provisioner、卷绑定模式、扩容、快照和默认回收策略</td></tr>
+        <tr><td><strong>CSI</strong></td><td>Kubernetes 与存储驱动之间的标准接口</td><td>控制器与节点插件健康、挂载能力、拓扑与故障域支持</td></tr>
+        <tr><td><strong>RWO / RWOP / RWX / ROX</strong></td><td>单节点读写、单 Pod 读写、多节点读写、多节点只读</td><td>只是声明的访问语义，实际支持取决于存储与驱动</td></tr>
+        <tr><td><strong>Retain / Delete</strong></td><td>PVC 删除后保留底层卷，还是按策略删除</td><td>生产数据要谨慎选择；Retain 也仍需清理和恢复流程</td></tr>
+        <tr><td><strong>StatefulSet</strong></td><td>提供稳定 Pod 身份和稳定的每副本 PVC</td><td>它不替数据库做复制、备份、一致性或灾难恢复</td></tr>
+      </table></div>
+    </div>
+
+    <div class="section">
+      <h2>六、快照、备份、复制：别再把它们当成同义词</h2>
+      <div class="table-wrap"><table>
+        <tr><th>手段</th><th>主要解决</th><th>不能单独解决</th><th>关键验收</th></tr>
+        <tr><td><strong>副本 / RAID / EC</strong></td><td>硬件或节点故障时继续读写、降低丢失概率</td><td>误删、勒索加密、逻辑损坏、整个站点灾难</td><td>故障域、降级性能、重建时间和多数派</td></tr>
+        <tr><td><strong>快照</strong></td><td>快速回到某个时间点、短期变更保护</td><td>原存储整体损坏、凭据被接管、长期独立保存</td><td>是否崩溃一致 / 应用一致、依赖链、保留周期</td></tr>
+        <tr><td><strong>备份</strong></td><td>误删、损坏、灾难后的独立恢复</td><td>未验证的数据格式、无恢复环境、无限 RTO</td><td>不可变 / 离线、独立凭据、定期恢复并校验业务</td></tr>
+        <tr><td><strong>异地复制</strong></td><td>站点灾难时保留另一份数据</td><td>同步传播的误删；异步复制不能保证零 RPO</td><td>复制延迟、切换顺序、脑裂防护、恢复演练</td></tr>
+      </table></div>
+      <p>数据库备份要考虑一致性：只复制正在变化的数据文件，可能得到无法启动的副本。应使用数据库认可的物理备份、逻辑导出、存储快照与 WAL / 日志归档组合，并在恢复演练中验证到<strong>应用能读写、关键业务数据正确</strong>，而不只是“文件存在”。</p>
+    </div>
+
+    <div class="section">
+      <h2>七、监控、排障与验收清单</h2>
+      <div class="cards">
+        <div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>性能与健康</h3></div><ul><li>• 读写 IOPS、吞吐、平均与 p95/p99 延迟</li><li>• 队列深度、应用等待和文件系统错误</li><li>• 容量、inode、精简供给与快照占用</li><li>• SSD 磨损、SMART / NVMe 介质错误</li><li>• 降级、重建、scrub、慢盘与异常盘</li><li>• 存储网络丢包、重传和热点节点</li></ul></div>
+        <div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>上线前做故障验证</h3></div><ul><li>• 坏一盘：是否告警，业务延迟是否达标</li><li>• 坏一节点：数据是否可用，多数派是否保留</li><li>• 坏一机架：放置规则是否真正跨故障域</li><li>• 重建期间：容量与网络是否仍有空间</li><li>• 节点重调度：卷能否在目标节点挂载</li><li>• 从独立备份恢复一套新环境</li></ul></div>
+        <div class="card"><div class="card-header"><div class="card-dot rose"></div><h3>常见误区</h3></div><ul><li>• 容量够就以为 IOPS 和延迟也够</li><li>• 用平均延迟掩盖 p99 尾延迟</li><li>• 三副本放在同一机架或同一物理机</li><li>• 把快照当备份，把复制当防误删</li><li>• PVC Bound 就以为业务数据已持久化</li><li>• StatefulSet 就以为数据库自动高可用</li></ul></div>
+      </div>
+    </div>
+
+    <p class="footer">集群学习笔记 · 存储篇<br>先明确接口和一致性，再算容量与性能；RAID / 副本负责抗硬件故障，独立备份负责把数据找回来。</p>
+  </div>
+
+  <script>
+    async function capture() { const el = document.getElementById('report-container'); const r = el.getBoundingClientRect(); const pad = 32; return html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: e => e.classList && (e.classList.contains('toolbar') || e.classList.contains('doc-nav')), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 }); }
+    function feedback(btn, text) { const orig = btn.dataset.orig || btn.textContent; btn.dataset.orig = orig; btn.textContent = text; setTimeout(() => btn.textContent = orig, 2000); }
+    async function copyAsImage(btn) { try { const canvas = await capture(); const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); feedback(btn, '✓ Copied!'); } catch (e) { feedback(btn, '✗ Failed'); } }
+    async function downloadPNG(btn) { feedback(btn, '⏳ ...'); try { const canvas = await capture(); const link = document.createElement('a'); link.download = 'cluster-storage.png'; link.href = canvas.toDataURL('image/png'); link.click(); feedback(btn, '✓ Done!'); } catch (e) { feedback(btn, '✗ Failed'); } }
+    async function downloadPDF(btn) { feedback(btn, '⏳ ...'); try { const canvas = await capture(); const { jsPDF } = window.jspdf; const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait'; const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] }); pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, canvas.width, canvas.height); pdf.save('cluster-storage.pdf'); feedback(btn, '✓ Done!'); } catch (e) { feedback(btn, '✗ Failed'); } }
+  </script>
+</body>
+</html>

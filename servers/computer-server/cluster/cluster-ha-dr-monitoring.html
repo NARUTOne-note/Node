@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>集群的高可用、灾备与报警 · 不倒、不丢、有人管</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'JetBrains Mono', monospace; background: #020617; min-height: 100vh; padding: 2rem; color: white; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #22d3ee; border-radius: 50%; animation: pulse 2s infinite; flex-shrink: 0; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; }
+    .diagram-container { background: rgba(15, 23, 42, 0.5); border-radius: 1rem; border: 1px solid #1e293b; padding: 1.5rem; overflow-x: auto; }
+    svg { width: 100%; min-width: 900px; display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 2rem; }
+    .card { background: rgba(15, 23, 42, 0.5); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+    .card-dot.amber { background: #fbbf24; }
+    .card-dot.rose { background: #fb7185; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; }
+    .card li { margin-bottom: 0.375rem; line-height: 1.5; }
+    .section { margin-top: 2.5rem; }
+    .section h2 { font-size: 1.05rem; margin-bottom: 0.5rem; }
+    .section > p { color: #94a3b8; font-size: 0.8rem; margin-bottom: 1rem; line-height: 1.6; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; background: rgba(15, 23, 42, 0.5); border: 1px solid #1e293b; border-radius: 0.75rem; overflow: hidden; }
+    th, td { padding: 0.6rem 0.75rem; text-align: left; border-bottom: 1px solid #1e293b; vertical-align: top; line-height: 1.5; }
+    th { color: #e2e8f0; background: rgba(30, 41, 59, 0.6); font-weight: 600; }
+    td { color: #94a3b8; }
+    td strong { color: #e2e8f0; font-weight: 500; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; }
+    .toolbar { display: flex; gap: 0.5rem; margin-left: auto; flex-shrink: 0; align-items: center; }
+    .toolbar-toggle { background: transparent; border: none; color: #475569; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0.25rem 0.5rem; border-radius: 0.375rem; transition: color 0.2s, background 0.2s; }
+    .toolbar-toggle:hover { color: #94a3b8; background: rgba(30, 41, 59, 0.5); }
+    .toolbar-actions { display: none; gap: 0.5rem; }
+    .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button { background: rgba(30, 41, 59, 0.8); border: 1px solid #334155; color: #94a3b8; padding: 0.375rem 0.75rem; border-radius: 0.375rem; font-family: inherit; font-size: 0.75rem; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+    .toolbar-actions button:hover { background: rgba(51, 65, 85, 0.8); color: white; border-color: #475569; }
+    @media print { body { background: #020617; padding: 1rem; } .toolbar { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="container" id="report-container">
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>集群的高可用、灾备与报警</h1>
+        <div class="toolbar">
+          <div class="toolbar-actions">
+            <button onclick="copyAsImage(this)">📋 Copy</button>
+            <button onclick="downloadPNG(this)">🖼️ PNG</button>
+            <button onclick="downloadPDF(this)">📄 PDF</button>
+          </div>
+          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Export options" aria-label="Export options">⋯</button>
+        </div>
+      </div>
+      <p class="subtitle">不倒（高可用）、不丢（灾备备份）、有人管（监控报警与值班）</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 760">
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#64748b" /></marker>
+          <marker id="arrowhead-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee" /></marker>
+          <marker id="arrowhead-emerald" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#34d399" /></marker>
+          <marker id="arrowhead-violet" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#a78bfa" /></marker>
+          <marker id="arrowhead-rose" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#fb7185" /></marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern>
+        </defs>
+
+        <rect width="100%" height="100%" fill="url(#grid)" />
+
+        <!-- ============ 生产区域 ============ -->
+        <rect x="30" y="44" width="460" height="330" rx="12" fill="rgba(251, 191, 36, 0.04)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="44" y="66" fill="#fbbf24" font-size="10" font-weight="600">生产区域 A（主）</text>
+
+        <rect x="56" y="88" width="180" height="46" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="146" y="108" fill="white" font-size="10" font-weight="600" text-anchor="middle">GSLB / 负载均衡</text>
+        <text x="146" y="124" fill="#94a3b8" font-size="8" text-anchor="middle">流量入口 · 健康检查</text>
+
+        <rect x="56" y="158" width="180" height="90" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="146" y="182" fill="white" font-size="10" font-weight="600" text-anchor="middle">应用节点池</text>
+        <text x="146" y="202" fill="#94a3b8" font-size="8" text-anchor="middle">无状态 · 可水平扩展</text>
+        <text x="146" y="218" fill="#94a3b8" font-size="8" text-anchor="middle">坏一台，流量自动绕开</text>
+        <text x="146" y="234" fill="#34d399" font-size="7" text-anchor="middle">N+1 起步</text>
+
+        <rect x="56" y="272" width="180" height="66" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="146" y="296" fill="white" font-size="10" font-weight="600" text-anchor="middle">主数据库 Primary</text>
+        <text x="146" y="314" fill="#94a3b8" font-size="8" text-anchor="middle">承接写流量</text>
+        <text x="146" y="330" fill="#a78bfa" font-size="7" text-anchor="middle">数据的关键单点</text>
+
+        <rect x="266" y="158" width="190" height="90" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="361" y="182" fill="white" font-size="10" font-weight="600" text-anchor="middle">监控采集 Agent</text>
+        <text x="361" y="202" fill="#94a3b8" font-size="8" text-anchor="middle">指标 / 日志 / 调用链</text>
+        <text x="361" y="218" fill="#94a3b8" font-size="8" text-anchor="middle">每节点常驻，心跳上报</text>
+        <text x="361" y="234" fill="#fb7185" font-size="7" text-anchor="middle">没有采集，就没有观测</text>
+
+        <rect x="266" y="272" width="190" height="66" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="361" y="296" fill="white" font-size="10" font-weight="600" text-anchor="middle">对象存储 / 备份</text>
+        <text x="361" y="314" fill="#94a3b8" font-size="8" text-anchor="middle">快照 + 归档</text>
+        <text x="361" y="330" fill="#fbbf24" font-size="7" text-anchor="middle">备份要能恢复才算数</text>
+
+        <line x1="146" y1="134" x2="146" y2="156" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead-cyan)"/>
+        <line x1="146" y1="248" x2="146" y2="270" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead-emerald)"/>
+        <line x1="236" y1="305" x2="264" y2="305" stroke="#a78bfa" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrowhead-violet)"/>
+
+        <!-- ============ 灾备区域 ============ -->
+        <rect x="530" y="44" width="440" height="330" rx="12" fill="rgba(251, 191, 36, 0.04)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="544" y="66" fill="#fbbf24" font-size="10" font-weight="600">灾备区域 B（异地）</text>
+
+        <rect x="556" y="88" width="180" height="46" rx="6" fill="rgba(8, 51, 68, 0.25)" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <text x="646" y="108" fill="white" font-size="10" font-weight="600" text-anchor="middle">待命 GSLB / LB</text>
+        <text x="646" y="124" fill="#94a3b8" font-size="8" text-anchor="middle">切换后才接管流量</text>
+
+        <rect x="556" y="158" width="180" height="90" rx="6" fill="rgba(6, 78, 59, 0.25)" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <text x="646" y="182" fill="white" font-size="10" font-weight="600" text-anchor="middle">温备应用（低配）</text>
+        <text x="646" y="202" fill="#94a3b8" font-size="8" text-anchor="middle">平时待命，故障时接管</text>
+        <text x="646" y="218" fill="#94a3b8" font-size="8" text-anchor="middle">定期演练启动</text>
+        <text x="646" y="234" fill="#34d399" font-size="7" text-anchor="middle">冷备 / 温备 / 热备</text>
+
+        <rect x="556" y="272" width="180" height="66" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="646" y="296" fill="white" font-size="10" font-weight="600" text-anchor="middle">只读副本 / 从库</text>
+        <text x="646" y="314" fill="#94a3b8" font-size="8" text-anchor="middle">异步复制，可提升为主</text>
+        <text x="646" y="330" fill="#a78bfa" font-size="7" text-anchor="middle">RPO 取决于复制延迟</text>
+
+        <rect x="766" y="272" width="180" height="66" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="856" y="296" fill="white" font-size="10" font-weight="600" text-anchor="middle">离线备份库</text>
+        <text x="856" y="314" fill="#94a3b8" font-size="8" text-anchor="middle">3-2-1-1-0 策略</text>
+        <text x="856" y="330" fill="#fbbf24" font-size="7" text-anchor="middle">防勒索 / 防误删</text>
+
+        <line x1="736" y1="305" x2="764" y2="305" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrowhead)"/>
+        <text x="750" y="298" fill="#fbbf24" font-size="7" text-anchor="middle">备份</text>
+
+        <!-- 复制链路 -->
+        <path d="M 146 338 L 146 356 L 646 356 L 646 340" fill="none" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrowhead-violet)"/>
+        <text x="396" y="350" fill="#a78bfa" font-size="8" text-anchor="middle">异步复制 · RPO 分钟级</text>
+
+        <!-- 故障切换 -->
+        <line x1="236" y1="111" x2="554" y2="111" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#arrowhead-rose)"/>
+        <text x="396" y="103" fill="#fb7185" font-size="8" text-anchor="middle">故障切换 · RTO 30~60 分钟（示例）</text>
+
+        <!-- 采集箭头 -->
+        <line x1="200" y1="374" x2="200" y2="408" stroke="#fb7185" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrowhead-rose)"/>
+        <line x1="700" y1="374" x2="700" y2="408" stroke="#fb7185" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrowhead-rose)"/>
+        <text x="450" y="394" fill="#94a3b8" font-size="8" text-anchor="middle">采集指标 · 日志 · 链路</text>
+
+        <!-- ============ 监控 / 报警闭环 ============ -->
+        <rect x="30" y="410" width="940" height="210" rx="12" fill="rgba(30, 41, 59, 0.15)" stroke="#94a3b8" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="44" y="432" fill="#e2e8f0" font-size="10" font-weight="600">可观测性 → 报警 → 值班 → 复盘（闭环）</text>
+
+        <rect x="50" y="456" width="150" height="86" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="125" y="480" fill="white" font-size="10" font-weight="600" text-anchor="middle">指标 Metrics</text>
+        <text x="125" y="500" fill="#94a3b8" font-size="8" text-anchor="middle">Prometheus / Agent</text>
+        <text x="125" y="516" fill="#94a3b8" font-size="8" text-anchor="middle">日志 · 调用链 · SLO</text>
+
+        <rect x="240" y="456" width="150" height="86" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="315" y="480" fill="white" font-size="10" font-weight="600" text-anchor="middle">规则与告警</text>
+        <text x="315" y="500" fill="#94a3b8" font-size="8" text-anchor="middle">阈值 · 抑制 · 分组</text>
+        <text x="315" y="516" fill="#94a3b8" font-size="8" text-anchor="middle">SLO burn rate</text>
+
+        <rect x="430" y="456" width="150" height="86" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="505" y="480" fill="white" font-size="10" font-weight="600" text-anchor="middle">通知渠道</text>
+        <text x="505" y="500" fill="#94a3b8" font-size="8" text-anchor="middle">IM · 短信 · 电话</text>
+        <text x="505" y="516" fill="#94a3b8" font-size="8" text-anchor="middle">按级别触达</text>
+
+        <rect x="620" y="456" width="150" height="86" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="695" y="480" fill="white" font-size="10" font-weight="600" text-anchor="middle">On-call 值班</text>
+        <text x="695" y="500" fill="#94a3b8" font-size="8" text-anchor="middle">分级 · 升级 · runbook</text>
+        <text x="695" y="516" fill="#94a3b8" font-size="8" text-anchor="middle">7×24 轮值</text>
+
+        <rect x="810" y="456" width="150" height="86" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="885" y="480" fill="white" font-size="10" font-weight="600" text-anchor="middle">复盘 Postmortem</text>
+        <text x="885" y="500" fill="#94a3b8" font-size="8" text-anchor="middle">根因 · 改进项</text>
+        <text x="885" y="516" fill="#94a3b8" font-size="8" text-anchor="middle">无责文化</text>
+
+        <line x1="200" y1="499" x2="238" y2="499" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="390" y1="499" x2="428" y2="499" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="580" y1="499" x2="618" y2="499" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="770" y1="499" x2="808" y2="499" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+
+        <rect x="50" y="556" width="900" height="48" rx="6" fill="rgba(8, 51, 68, 0.15)" stroke="#22d3ee" stroke-width="1" stroke-dasharray="4,4"/>
+        <text x="66" y="584" fill="#94a3b8" font-size="9">告警三原则：报“用户能感知的症状”而不是内部原因 · 一条告警对应一个动作 · 能自动恢复的不要叫醒人</text>
+
+        <!-- 图例 -->
+        <text x="40" y="690" fill="white" font-size="10" font-weight="600">图例</text>
+        <rect x="100" y="680" width="16" height="10" rx="2" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1"/>
+        <text x="122" y="688" fill="#94a3b8" font-size="8">流量 / 指标</text>
+        <rect x="220" y="680" width="16" height="10" rx="2" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1"/>
+        <text x="242" y="688" fill="#94a3b8" font-size="8">应用 / 复盘</text>
+        <rect x="330" y="680" width="16" height="10" rx="2" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1"/>
+        <text x="352" y="688" fill="#94a3b8" font-size="8">数据库 / 告警规则</text>
+        <rect x="470" y="680" width="16" height="10" rx="2" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1"/>
+        <text x="492" y="688" fill="#94a3b8" font-size="8">存储 / 通知</text>
+        <rect x="590" y="680" width="16" height="10" rx="2" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1"/>
+        <text x="612" y="688" fill="#94a3b8" font-size="8">监控 / 值班</text>
+        <line x1="700" y1="685" x2="716" y2="685" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowhead-rose)"/>
+        <text x="722" y="688" fill="#94a3b8" font-size="8">故障切换</text>
+        <line x1="800" y1="685" x2="816" y2="685" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowhead-violet)"/>
+        <text x="822" y="688" fill="#94a3b8" font-size="8">数据复制</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-header"><div class="card-dot cyan"></div><h3>高可用 HA</h3></div>
+        <ul>
+          <li>• 局部故障不停机：冗余 + 健康检查 + 自动切换</li>
+          <li>• N+1 起步，关键组件 2N</li>
+          <li>• 控制面节点保持奇数（quorum）</li>
+          <li>• 冗余不要放在同一机柜、同一路电</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-dot violet"></div><h3>灾备 DR</h3></div>
+        <ul>
+          <li>• 整个机房没了，业务还能活</li>
+          <li>• RPO：能丢多少数据；RTO：多久能恢复</li>
+          <li>• 冷备 / 温备 / 热备 / 双活，成本递增</li>
+          <li>• 没演练过的灾备，等于没有灾备</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-dot amber"></div><h3>备份 3-2-1-1-0</h3></div>
+        <ul>
+          <li>• 3 份数据，2 种介质，1 份异地</li>
+          <li>• 1 份离线 / 不可改写，防勒索</li>
+          <li>• 0 错误：定期做恢复验证</li>
+          <li>• 备份不占生产可用容量，单独预算</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-dot rose"></div><h3>报警别把人叫废</h3></div>
+        <ul>
+          <li>• 黄金信号：延迟、流量、错误、饱和度</li>
+          <li>• 报症状，不报内部原因</li>
+          <li>• 分级 + 抑制 + 分组，减少噪音</li>
+          <li>• 每条告警配 runbook，事后复盘</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>先把三个词分清</h2>
+      <p>高可用、灾备、备份解决的是三种不同的事故，不要混为一谈。</p>
+      <table>
+        <tr><th>概念</th><th>解决什么问题</th><th>关键指标</th><th>典型手段</th></tr>
+        <tr><td><strong>高可用 HA</strong></td><td>一台机器、一个进程、一块盘坏了，服务不停</td><td>可用性（几个 9）、故障切换时间</td><td>多副本、健康检查、自动重启 / 漂移、负载均衡</td></tr>
+        <tr><td><strong>灾备 DR</strong></td><td>整个机房 / 城市出事，业务还能在别处起来</td><td>RPO（能丢多少数据）、RTO（多久恢复）</td><td>异地副本、温 / 热备、双活、定期切换演练</td></tr>
+        <tr><td><strong>备份 Backup</strong></td><td>数据被误删、被勒索、被改坏，还能找回来</td><td>恢复点、恢复验证通过率</td><td>全量 + 增量、快照、离线 / 异地保存、恢复演练</td></tr>
+      </table>
+    </div>
+
+    <div class="section">
+      <h2>可用性阶梯：从单机到多活</h2>
+      <p>级别越高，成本和复杂度越高；先明确业务到底需要哪一档。</p>
+      <table>
+        <tr><th>级别</th><th>做法</th><th>典型 RPO / RTO</th><th>适合场景</th></tr>
+        <tr><td><strong>单机</strong></td><td>一台机器跑到底，坏了就修</td><td>RPO 未知 / RTO 数小时~数天</td><td>内部工具、非核心业务</td></tr>
+        <tr><td><strong>主备</strong></td><td>备机待命，故障后手动或自动切换</td><td>RPO 分钟级 / RTO 数十分钟</td><td>中小业务、预算有限</td></tr>
+        <tr><td><strong>同城双活</strong></td><td>两个机房同时承载流量，数据实时或准实时同步</td><td>RPO 秒级~0 / RTO 分钟级</td><td>核心在线业务</td></tr>
+        <tr><td><strong>异地多活</strong></td><td>多个城市同时读写，按用户或业务分片</td><td>RPO≈0 / RTO 分钟级</td><td>大型平台、跨区域业务</td></tr>
+      </table>
+    </div>
+
+    <div class="section">
+      <h2>报警分级：别用同一种方式叫醒所有人</h2>
+      <p>分级的目的不是形式主义，而是让真正紧急的事能被看见，让不紧急的事不打扰人。</p>
+      <table>
+        <tr><th>级别</th><th>典型情况</th><th>响应目标</th><th>通知方式</th></tr>
+        <tr><td><strong>P0</strong></td><td>核心业务完全不可用、数据面临丢失</td><td>5 分钟内响应</td><td>电话 + IM + 短信，立即升级</td></tr>
+        <tr><td><strong>P1</strong></td><td>核心功能严重降级、错误率飙升</td><td>15 分钟内响应</td><td>电话 / IM，按值班表升级</td></tr>
+        <tr><td><strong>P2</strong></td><td>非核心功能异常、容量接近阈值</td><td>工作时间内处理</td><td>IM / 工单</td></tr>
+        <tr><td><strong>P3</strong></td><td>趋势性问题、优化建议</td><td>按计划排期</td><td>工单 / 日报</td></tr>
+      </table>
+    </div>
+
+    <div class="section">
+      <h2>上线前至少演练这些</h2>
+      <p>灾备和报警都是“平时看不出问题，出事才知道有没有用”的东西，必须演练。</p>
+      <table>
+        <tr><th>演练项</th><th>怎么做</th><th>验证什么</th></tr>
+        <tr><td><strong>恢复演练</strong></td><td>从备份完整恢复到一套隔离环境</td><td>备份真的可用，恢复时间符合 RTO</td></tr>
+        <tr><td><strong>切换演练</strong></td><td>把流量切到备区，再切回来</td><td>切换步骤、DNS、数据一致性、回切方案</td></tr>
+        <tr><td><strong>故障注入</strong></td><td>杀进程、断网、拔盘、模拟节点宕机</td><td>自愈、告警、值班响应是否按预期</td></tr>
+        <tr><td><strong>告警演练</strong></td><td>制造一次真实告警并走完升级链路</td><td>通知能到达、runbook 有效、无静默黑洞</td></tr>
+      </table>
+    </div>
+
+    <div class="section">
+      <h2>小结</h2>
+      <p>高可用解决“局部坏了不停”，灾备解决“整个机房没了还能活”，备份解决“数据坏了能找回”。三者都要，但预算按业务重要度分配。监控报警的目标不是“发消息”，而是“在用户受影响之前，让对的人采取对的行动”。</p>
+    </div>
+
+    <p class="footer">集群学习笔记 · 高可用 / 灾备 / 监控报警 · 指标为示例，按业务定级</p>
+  </div>
+
+  <script>
+    async function copyAsImage(btn) {
+      const orig = btn.textContent;
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        btn.textContent = '✓ Copied!';
+      } catch (e) { btn.textContent = '✗ Failed'; }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+    async function downloadPNG(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const link = document.createElement('a');
+        link.download = 'diagram.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        btn.textContent = '✓ Done!';
+      } catch (e) { btn.textContent = '✗ Failed'; }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+    async function downloadPDF(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
+        const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] });
+        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+        pdf.save('diagram.pdf');
+        btn.textContent = '✓ Done!';
+      } catch (e) { btn.textContent = '✗ Failed'; }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+  </script>
+</body>
+</html>

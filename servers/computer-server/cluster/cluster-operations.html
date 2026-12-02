@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>集群运维怎么做 · Kubernetes、发布、监控与故障处理</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root { color-scheme: dark; }
+    body { font-family: 'JetBrains Mono', monospace; background: #020617; min-height: 100vh; padding: 2rem; color: white; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .doc-nav { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.25rem; font-size: 0.75rem; }
+    .doc-nav a { color: #94a3b8; text-decoration: none; } .doc-nav a:hover { color: #22d3ee; } .doc-nav strong { color: #34d399; font-weight: 500; }
+    .header { margin-bottom: 2rem; } .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #34d399; border-radius: 50%; animation: pulse 2s infinite; flex-shrink: 0; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; } .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; line-height: 1.6; }
+    .diagram-container { background: rgba(15,23,42,0.5); border-radius: 1rem; border: 1px solid #1e293b; padding: 1.5rem; overflow-x: auto; }
+    svg { width: 100%; min-width: 900px; display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 2rem; }
+    .card { background: rgba(15,23,42,0.5); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; } .card-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.cyan { background: #22d3ee; } .card-dot.emerald { background: #34d399; } .card-dot.violet { background: #a78bfa; } .card-dot.amber { background: #fbbf24; } .card-dot.rose { background: #fb7185; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; } .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; } .card li { margin-bottom: 0.375rem; line-height: 1.6; }
+    .section { margin-top: 2.5rem; } .section h2 { font-size: 1.05rem; margin-bottom: 0.5rem; } .section h3 { font-size: 0.85rem; margin: 1.25rem 0 0.5rem; color: #e2e8f0; }
+    .section > p, .section > ol, .section > ul { color: #94a3b8; font-size: 0.8rem; margin-bottom: 1rem; line-height: 1.75; } .section > ol, .section > ul { padding-left: 1.25rem; } .section li { margin-bottom: 0.35rem; }
+    .table-wrap { overflow-x: auto; border-radius: 0.75rem; border: 1px solid #1e293b; }
+    table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 0.78rem; background: rgba(15,23,42,0.5); }
+    th, td { padding: 0.65rem 0.75rem; text-align: left; border-bottom: 1px solid #1e293b; vertical-align: top; line-height: 1.6; } tr:last-child td { border-bottom: none; }
+    th { color: #e2e8f0; background: rgba(30,41,59,0.6); font-weight: 600; } td { color: #94a3b8; } td strong { color: #e2e8f0; font-weight: 500; }
+    .example { margin-top: 1rem; background: rgba(8,51,68,0.2); border: 1px dashed #22d3ee; border-radius: 0.75rem; padding: 1rem 1.25rem; color: #94a3b8; font-size: 0.78rem; line-height: 1.75; }
+    .example h3 { color: #22d3ee; font-size: 0.85rem; margin: 0 0 0.5rem; } .warning { border-color: #fbbf24; background: rgba(120,53,15,0.12); } .warning h3 { color: #fbbf24; }
+    code { color: #a5f3fc; background: rgba(8,51,68,0.45); border-radius: 0.25rem; padding: 0.08rem 0.3rem; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; line-height: 1.7; }
+    .toolbar { display: flex; gap: 0.5rem; margin-left: auto; flex-shrink: 0; align-items: center; } .toolbar-toggle { background: transparent; border: none; color: #475569; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0.25rem 0.5rem; border-radius: 0.375rem; }
+    .toolbar-toggle:hover { color: #94a3b8; background: rgba(30,41,59,0.5); } .toolbar-actions { display: none; gap: 0.5rem; } .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button { background: rgba(30,41,59,0.8); border: 1px solid #334155; color: #94a3b8; padding: 0.375rem 0.75rem; border-radius: 0.375rem; font-family: inherit; font-size: 0.75rem; cursor: pointer; white-space: nowrap; } .toolbar-actions button:hover { background: rgba(51,65,85,0.8); color: white; }
+    @media (max-width: 640px) { body { padding: 1rem; } h1 { font-size: 1.15rem; } .subtitle { margin-left: 0; } .header-row { flex-wrap: wrap; } .toolbar { margin-left: 0; } }
+    @media print { body { background: #020617; padding: 1rem; } .toolbar, .doc-nav { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="container" id="report-container">
+    <nav class="doc-nav"><a href="./README.md">← 集群笔记索引</a><a href="./cluster-overview.html">总览</a><a href="./server-sizing.html">选型</a><a href="./cluster-network.html">网络</a><a href="./cluster-storage.html">存储</a><strong>运维</strong></nav>
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div><h1>集群运维怎么做：让变化可控，让故障可恢复</h1>
+        <div class="toolbar"><div class="toolbar-actions"><button onclick="copyAsImage(this)">📋 Copy</button><button onclick="downloadPNG(this)">🖼️ PNG</button><button onclick="downloadPDF(this)">📄 PDF</button></div><button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Export options" aria-label="Export options">⋯</button></div>
+      </div>
+      <p class="subtitle">运维不是“守着机器重启”，而是用声明式配置、自动发布、可观测性、SLO 和演练，把重复工作变成可靠流程</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 790" role="img" aria-labelledby="ops-main-title ops-main-desc">
+        <title id="ops-main-title">集群运维闭环</title><desc id="ops-main-desc">代码与配置从 Git 进入 CI、镜像仓库和 CD，通过金丝雀发布进入生产，监控反馈到事件响应和复盘；下方展示 Kubernetes 调谐循环和三类自动化控制器。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#64748b"/></marker>
+          <marker id="arrow-emerald" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#34d399"/></marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0L0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern>
+        </defs>
+        <rect width="1000" height="790" fill="url(#grid)"/>
+
+        <text x="36" y="34" fill="white" font-size="12" font-weight="600">① 变更闭环：每次上线都有来源、验证、观察与退路</text>
+        <rect x="36" y="52" width="928" height="252" rx="10" fill="rgba(6,78,59,0.1)" stroke="#34d399" stroke-dasharray="7,4"/>
+        <rect x="56" y="82" width="122" height="72" rx="7" fill="rgba(30,41,59,0.6)" stroke="#94a3b8"/><text x="117" y="108" fill="white" font-size="10" text-anchor="middle">Git / 变更单</text><text x="117" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">代码 · 配置 · 评审</text>
+        <rect x="212" y="82" width="122" height="72" rx="7" fill="rgba(8,51,68,0.4)" stroke="#22d3ee"/><text x="273" y="108" fill="white" font-size="10" text-anchor="middle">CI 验证</text><text x="273" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">测试 · 构建 · 扫描</text>
+        <rect x="368" y="82" width="122" height="72" rx="7" fill="rgba(76,29,149,0.35)" stroke="#a78bfa"/><text x="429" y="108" fill="white" font-size="10" text-anchor="middle">制品仓库</text><text x="429" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">不可变镜像 / 包</text>
+        <rect x="524" y="82" width="122" height="72" rx="7" fill="rgba(6,78,59,0.35)" stroke="#34d399"/><text x="585" y="108" fill="white" font-size="10" text-anchor="middle">CD / GitOps</text><text x="585" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">同步期望状态</text>
+        <rect x="680" y="82" width="122" height="72" rx="7" fill="rgba(120,53,15,0.3)" stroke="#fbbf24"/><text x="741" y="108" fill="white" font-size="10" text-anchor="middle">渐进发布</text><text x="741" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">滚动 · 蓝绿 · 金丝雀</text>
+        <rect x="824" y="82" width="120" height="72" rx="7" fill="rgba(8,51,68,0.4)" stroke="#22d3ee"/><text x="884" y="108" fill="white" font-size="10" text-anchor="middle">生产验证</text><text x="884" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">SLO · 业务指标</text>
+        <path d="M178 118H208M334 118H364M490 118H520M646 118H676M802 118H820" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <rect x="120" y="196" width="204" height="66" rx="7" fill="rgba(136,19,55,0.2)" stroke="#fb7185"/><text x="222" y="222" fill="white" font-size="10" text-anchor="middle">异常：止损优先</text><text x="222" y="244" fill="#94a3b8" font-size="8" text-anchor="middle">暂停 · 回滚 · 降级 · 切换</text>
+        <rect x="398" y="196" width="204" height="66" rx="7" fill="rgba(8,51,68,0.25)" stroke="#22d3ee"/><text x="500" y="222" fill="white" font-size="10" text-anchor="middle">正常：持续观察</text><text x="500" y="244" fill="#94a3b8" font-size="8" text-anchor="middle">错误 · 延迟 · 流量 · 饱和度</text>
+        <rect x="676" y="196" width="204" height="66" rx="7" fill="rgba(76,29,149,0.25)" stroke="#a78bfa"/><text x="778" y="222" fill="white" font-size="10" text-anchor="middle">复盘与改进</text><text x="778" y="244" fill="#94a3b8" font-size="8" text-anchor="middle">Runbook · 自动化 · 补测试</text>
+        <path d="M884 154V229H828M398 229H328M676 229H606" fill="none" stroke="#64748b" marker-end="url(#arrow)"/>
+        <path d="M778 262V282H117V158" fill="none" stroke="#34d399" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-emerald)"/>
+        <text x="447" y="291" fill="#94a3b8" font-size="8" text-anchor="middle">回滚应用不一定能回滚数据库；数据库变更需要向前、向后兼容</text>
+
+        <text x="36" y="340" fill="white" font-size="12" font-weight="600">② Kubernetes 的核心：不是一次性执行，而是不断“调谐”</text>
+        <rect x="36" y="360" width="928" height="202" rx="10" fill="rgba(8,51,68,0.12)" stroke="#22d3ee" stroke-dasharray="7,4"/>
+        <rect x="70" y="394" width="216" height="94" rx="8" fill="rgba(76,29,149,0.35)" stroke="#a78bfa"/><text x="178" y="420" fill="white" font-size="11" text-anchor="middle">期望状态 Desired</text><text x="178" y="444" fill="#94a3b8" font-size="8" text-anchor="middle">Deployment：3 个副本</text><text x="178" y="464" fill="#94a3b8" font-size="8" text-anchor="middle">镜像 v2 · 资源与探针</text>
+        <rect x="392" y="394" width="216" height="94" rx="8" fill="rgba(6,78,59,0.35)" stroke="#34d399"/><text x="500" y="420" fill="white" font-size="11" text-anchor="middle">控制器 Reconcile</text><text x="500" y="444" fill="#94a3b8" font-size="8" text-anchor="middle">持续比较期望与实际</text><text x="500" y="464" fill="#94a3b8" font-size="8" text-anchor="middle">创建、删除、替换、重试</text>
+        <rect x="714" y="394" width="216" height="94" rx="8" fill="rgba(8,51,68,0.4)" stroke="#22d3ee"/><text x="822" y="420" fill="white" font-size="11" text-anchor="middle">实际状态 Actual</text><text x="822" y="444" fill="#94a3b8" font-size="8" text-anchor="middle">当前只有 2 个健康 Pod</text><text x="822" y="464" fill="#94a3b8" font-size="8" text-anchor="middle">节点、调度、探针与事件</text>
+        <path d="M286 441H388M608 441H710" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <path d="M822 488V526H178V492" fill="none" stroke="#22d3ee" stroke-width="1.2" stroke-dasharray="5,4"/>
+        <text x="500" y="546" fill="#94a3b8" font-size="8" text-anchor="middle">“Self-healing”只重建被声明管理的工作负载，不会自动修复错误镜像、数据库损坏或业务逻辑</text>
+
+        <text x="36" y="602" fill="white" font-size="12" font-weight="600">③ 日常运维的三类自动化</text>
+        <rect x="36" y="622" width="288" height="116" rx="8" fill="rgba(8,51,68,0.35)" stroke="#22d3ee"/><text x="180" y="650" fill="white" font-size="10" text-anchor="middle">工作负载自动化</text><text x="180" y="676" fill="#94a3b8" font-size="8" text-anchor="middle">Deployment / StatefulSet / Job</text><text x="180" y="698" fill="#94a3b8" font-size="8" text-anchor="middle">调度 · 滚动更新 · 重建 · 批任务</text><text x="180" y="720" fill="#22d3ee" font-size="8" text-anchor="middle">先把资源、探针、PDB 配正确</text>
+        <rect x="356" y="622" width="288" height="116" rx="8" fill="rgba(6,78,59,0.3)" stroke="#34d399"/><text x="500" y="650" fill="white" font-size="10" text-anchor="middle">弹性与容量自动化</text><text x="500" y="676" fill="#94a3b8" font-size="8" text-anchor="middle">HPA / VPA / Cluster Autoscaler</text><text x="500" y="698" fill="#94a3b8" font-size="8" text-anchor="middle">扩 Pod · 调请求 · 扩节点</text><text x="500" y="720" fill="#34d399" font-size="8" text-anchor="middle">扩容有延迟，不能替代容量预留</text>
+        <rect x="676" y="622" width="288" height="116" rx="8" fill="rgba(76,29,149,0.35)" stroke="#a78bfa"/><text x="820" y="650" fill="white" font-size="10" text-anchor="middle">运维流程自动化</text><text x="820" y="676" fill="#94a3b8" font-size="8" text-anchor="middle">IaC · CI/CD · 告警 · Runbook</text><text x="820" y="698" fill="#94a3b8" font-size="8" text-anchor="middle">配置 · 发布 · 诊断 · 复盘</text><text x="820" y="720" fill="#a78bfa" font-size="8" text-anchor="middle">高风险动作保留审批与人工确认</text>
+        <text x="500" y="770" fill="#475569" font-size="8" text-anchor="middle">可靠运维 = 可重复的流程 + 可观察的系统 + 经过验证的恢复能力。</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>运维的四个目标</h3></div><ul><li>• 可部署：版本和配置可重复交付</li><li>• 可观察：知道用户正在经历什么</li><li>• 可恢复：能回滚、切换、重建和还原</li><li>• 可改进：事件最后落实到行动项</li><li>• 安全贯穿身份、权限、供应链和审计</li></ul></div>
+      <div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>声明式与命令式</h3></div><ul><li>• 命令式：告诉系统一步步怎么做</li><li>• 声明式：写清楚最终希望是什么</li><li>• K8s 控制器不断缩小期望与实际差异</li><li>• 手写临时修复会与 GitOps 互相覆盖</li><li>• 紧急改动也要补回版本库和变更记录</li></ul></div>
+      <div class="card"><div class="card-header"><div class="card-dot violet"></div><h3>基础设施也按代码管理</h3></div><ul><li>• IaC：Terraform 等描述云与基础资源</li><li>• 配置管理：Ansible 等统一主机配置</li><li>• GitOps：以 Git 为期望状态来源</li><li>• 状态文件、变量与 Secret 要分开保护</li><li>• 变更前看计划与影响，不盲目自动应用</li></ul></div>
+      <div class="card"><div class="card-header"><div class="card-dot amber"></div><h3>先自动化什么？</h3></div><ul><li>• 高频、低风险、容易验证的重复操作</li><li>• 构建、测试、部署、巡检、证据收集</li><li>• 高风险切换先做成清晰 Runbook</li><li>• 自动化必须有权限边界与超时</li><li>• 不要把不稳定的脚本直接变成自动执行</li></ul></div>
+    </div>
+
+    <div class="section">
+      <h2>一、Kubernetes 入门：先理解对象之间的关系</h2>
+      <div class="table-wrap"><table>
+        <tr><th>对象 / 机制</th><th>负责什么</th><th>初学最容易忽略</th></tr>
+        <tr><td><strong>Deployment → ReplicaSet → Pod</strong></td><td>管理无状态副本、镜像和滚动更新</td><td>不要直接操作 ReplicaSet 代替 Deployment；Pod 是可调度的运行单元，不是永久机器</td></tr>
+        <tr><td><strong>StatefulSet</strong></td><td>稳定身份、有序操作与每副本存储</td><td>不自动提供数据库复制、共识和备份</td></tr>
+        <tr><td><strong>DaemonSet</strong></td><td>在匹配的每个节点运行一份，例如日志 Agent</td><td>所有节点都会消耗其 CPU、内存与 IO，容量规划必须预留</td></tr>
+        <tr><td><strong>Job / CronJob</strong></td><td>一次性任务和定时任务</td><td>重试、并发策略、超时、幂等和历史记录；防止任务堆积</td></tr>
+        <tr><td><strong>Service / Ingress / Gateway</strong></td><td>内部稳定发现与外部入口路由</td><td>Service 不是进程；没有 Ready 端点仍无法处理请求</td></tr>
+        <tr><td><strong>ConfigMap / Secret</strong></td><td>配置与敏感信息分别注入</td><td>Secret 默认主要是编码与访问控制对象，不天然等于安全保险柜；启用加密、限制 RBAC、避免写日志</td></tr>
+        <tr><td><strong>Namespace / RBAC</strong></td><td>逻辑分组、配额与权限控制</td><td>Namespace 不是天然网络或强安全边界；还需 NetworkPolicy、准入控制和隔离节点等</td></tr>
+        <tr><td><strong>Admission / Policy</strong></td><td>在对象写入时校验或变更，例如强制非 root 与资源限制</td><td>策略例外要可审计，先 audit 再 enforce，避免一次阻断全部发布</td></tr>
+      </table></div>
+      <h3>Requests、Limits 和探针：稳定调度与发布的基础</h3>
+      <div class="table-wrap"><table>
+        <tr><th>配置</th><th>一句话解释</th><th>配置错误的后果</th></tr>
+        <tr><td><strong>CPU request / limit</strong></td><td>request 用于调度与保障权重；limit 限制可用 CPU</td><td>request 过大浪费容量，过小导致节点超卖；limit 过低可能产生 throttling，是否设 limit 应结合工作负载与集群策略</td></tr>
+        <tr><td><strong>Memory request / limit</strong></td><td>request 用于调度；limit 触发内存上限约束</td><td>内存不能像 CPU 一样压缩等待，超限可能被 OOMKill；JVM 等运行时还要感知容器限制</td></tr>
+        <tr><td><strong>startupProbe</strong></td><td>给慢启动应用一段启动时间</td><td>未配置时，慢启动可能被 liveness 反复杀死</td></tr>
+        <tr><td><strong>readinessProbe</strong></td><td>决定是否把 Pod 加入 Service 可接流量端点</td><td>过于宽松会让未就绪实例接流量；依赖短暂故障不宜总是摘除整个应用</td></tr>
+        <tr><td><strong>livenessProbe</strong></td><td>判断容器是否卡死、需要重启</td><td>把数据库等外部依赖检查塞进来，可能造成全组同时重启和故障放大</td></tr>
+        <tr><td><strong>PDB</strong></td><td>限制主动运维驱逐时可同时不可用的副本数</td><td>不保证节点突然宕机时副本数量；配置过严会阻塞节点 drain</td></tr>
+        <tr><td><strong>亲和 / 反亲和 / 拓扑分布</strong></td><td>控制副本落在哪些节点、机架或可用区</td><td>仅“有多个副本”不够，落在同一故障域仍可能一起消失</td></tr>
+      </table></div>
+    </div>
+
+    <div class="section">
+      <h2>二、发布与回滚：把风险切小，而不是祈求一次成功</h2>
+      <div class="table-wrap"><table>
+        <tr><th>策略</th><th>怎么发布</th><th>适合场景</th><th>主要成本 / 风险</th></tr>
+        <tr><td><strong>Rolling 滚动</strong></td><td>逐步替换旧 Pod，受 maxSurge / maxUnavailable 控制</td><td>大多数向后兼容的无状态服务</td><td>新旧版本短时间共存；数据库和 API 必须兼容</td></tr>
+        <tr><td><strong>Blue-Green 蓝绿</strong></td><td>准备完整新环境，验证后切换流量</td><td>需要快速整体切换、环境可复制的系统</td><td>常需接近双倍容量；状态、长连接和数据迁移要处理</td></tr>
+        <tr><td><strong>Canary 金丝雀</strong></td><td>先让少量实例或少量流量使用新版本</td><td>高风险变更、需要用真实流量验证</td><td>需要可靠指标、流量控制与自动停止条件，小样本不代表全部用户</td></tr>
+        <tr><td><strong>Recreate 重建</strong></td><td>先停旧版本，再启动新版本</td><td>明确允许停机或无法共存的特殊应用</td><td>存在服务中断，不应作为普通在线服务默认策略</td></tr>
+      </table></div>
+      <div class="example"><h3>发布前必须回答的六个问题</h3>1. 新旧版本能否同时运行？2. API、消息和数据库结构是否双向兼容？3. 用什么业务指标判断成功？4. 谁有权暂停与回滚？5. 回滚是否包括配置、数据与外部依赖？6. 发布期间容量是否足够，PDB 和节点资源是否允许替换 Pod？</div>
+      <div class="example warning"><h3>数据库变更：Expand → Migrate → Contract</h3>先添加向后兼容的新字段或新结构（Expand），让新旧代码都能工作；再分批迁移和回填数据（Migrate）；确认旧版本全部下线且不再需要回滚后，才删除旧结构（Contract）。直接删列或改语义，会让“回滚镜像”失效。大表迁移还要限速、分批、可暂停并观察复制延迟。</div>
+      <p>回滚并不总是恢复旧 YAML。若新版本已写入新格式数据、修改了消息契约或执行了不可逆迁移，需要前滚修复、兼容代码或恢复数据。每次发布都应把<strong>回退边界</strong>写进变更单。</p>
+    </div>
+
+    <div class="section">
+      <h2>三、弹性伸缩：Pod、资源请求和节点是三个不同层次</h2>
+      <div class="table-wrap"><table>
+        <tr><th>机制</th><th>调整什么</th><th>依赖</th><th>不能解决什么</th></tr>
+        <tr><td><strong>HPA</strong></td><td>按 CPU、内存或自定义指标改变 Pod 副本数</td><td>正确 requests、Metrics Server 或自定义指标、可水平扩展应用</td><td>单副本有状态瓶颈、慢节点供给、错误的指标与骤发流量</td></tr>
+        <tr><td><strong>VPA</strong></td><td>推荐或调整 Pod requests，部分模式需重建 Pod</td><td>真实历史负载、与 HPA 的指标和策略协调</td><td>直接增加节点物理容量；不恰当自动调整可能引起重启抖动</td></tr>
+        <tr><td><strong>Cluster Autoscaler / 节点自动供给</strong></td><td>为 Pending Pod 增加节点，回收长期低利用节点</td><td>节点池、云或虚拟化供给能力、镜像与网络准备、PDB</td><td>毫秒级扩容；节点启动、拉镜像和应用预热都需要时间</td></tr>
+        <tr><td><strong>KEDA 等事件驱动伸缩</strong></td><td>按队列深度、消息滞后等事件指标伸缩</td><td>事件源指标、消费幂等、下游承载能力</td><td>盲目扩消费者可能压垮数据库，仍需限流和容量约束</td></tr>
+      </table></div>
+      <p>伸缩规则要同时设置最小/最大副本、扩缩速度和稳定窗口，并观察下游。扩容是“增加处理者”，不是“增加所有依赖的容量”。消息队列、缓存、数据库和第三方 API 可能先达到极限。</p>
+    </div>
+
+    <div class="section">
+      <h2>四、可观测性：把“感觉不稳定”变成可定位的证据</h2>
+      <div class="diagram-container">
+        <svg viewBox="0 0 1000 500" role="img" aria-labelledby="observe-title observe-desc">
+          <title id="observe-title">从遥测到故障改进的闭环</title><desc id="observe-desc">应用、Kubernetes、节点和依赖产生指标日志调用链事件，经过 OpenTelemetry 与 Prometheus 等进入观测平台，告警到值班人员，按 Runbook 止损，最后复盘改进。</desc>
+          <defs><marker id="observe-arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#64748b"/></marker><pattern id="observe-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0L0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern></defs>
+          <rect width="1000" height="500" fill="url(#observe-grid)"/>
+          <text x="34" y="34" fill="white" font-size="12" font-weight="600">信号 → 关联 → 判断 → 行动 → 改进</text>
+          <rect x="36" y="62" width="184" height="250" rx="8" fill="rgba(8,51,68,0.25)" stroke="#22d3ee"/>
+          <text x="128" y="88" fill="white" font-size="10" text-anchor="middle">信号来源</text>
+          <rect x="58" y="108" width="140" height="38" rx="5" fill="rgba(30,41,59,0.65)" stroke="#64748b"/><text x="128" y="132" fill="#94a3b8" font-size="8" text-anchor="middle">应用 / 业务事件</text>
+          <rect x="58" y="158" width="140" height="38" rx="5" fill="rgba(30,41,59,0.65)" stroke="#64748b"/><text x="128" y="182" fill="#94a3b8" font-size="8" text-anchor="middle">K8s 对象 / Event</text>
+          <rect x="58" y="208" width="140" height="38" rx="5" fill="rgba(30,41,59,0.65)" stroke="#64748b"/><text x="128" y="232" fill="#94a3b8" font-size="8" text-anchor="middle">节点 / 网络 / 存储</text>
+          <rect x="58" y="258" width="140" height="38" rx="5" fill="rgba(30,41,59,0.65)" stroke="#64748b"/><text x="128" y="282" fill="#94a3b8" font-size="8" text-anchor="middle">数据库 / 外部依赖</text>
+          <rect x="266" y="62" width="210" height="250" rx="8" fill="rgba(76,29,149,0.25)" stroke="#a78bfa"/>
+          <text x="371" y="88" fill="white" font-size="10" text-anchor="middle">采集与标准化</text><text x="371" y="122" fill="#a78bfa" font-size="9" text-anchor="middle">OpenTelemetry SDK / Collector</text><text x="371" y="154" fill="#94a3b8" font-size="8" text-anchor="middle">Metrics：数值随时间变化</text><text x="371" y="184" fill="#94a3b8" font-size="8" text-anchor="middle">Logs：离散事件与上下文</text><text x="371" y="214" fill="#94a3b8" font-size="8" text-anchor="middle">Traces：一次请求跨服务路径</text><text x="371" y="244" fill="#94a3b8" font-size="8" text-anchor="middle">Events / Profiles / Audit</text><text x="371" y="282" fill="#fbbf24" font-size="8" text-anchor="middle">统一 service、env、trace_id</text>
+          <rect x="522" y="62" width="192" height="250" rx="8" fill="rgba(6,78,59,0.25)" stroke="#34d399"/>
+          <text x="618" y="88" fill="white" font-size="10" text-anchor="middle">存储与分析</text><text x="618" y="122" fill="#94a3b8" font-size="8" text-anchor="middle">Prometheus / 长期指标存储</text><text x="618" y="154" fill="#94a3b8" font-size="8" text-anchor="middle">日志检索 / 对象存储</text><text x="618" y="184" fill="#94a3b8" font-size="8" text-anchor="middle">Trace 检索与采样</text><text x="618" y="214" fill="#94a3b8" font-size="8" text-anchor="middle">Dashboard / 查询 / 关联</text><text x="618" y="252" fill="#fbbf24" font-size="8" text-anchor="middle">保留周期 · 基数 · 成本</text><text x="618" y="280" fill="#fbbf24" font-size="8" text-anchor="middle">脱敏 · 访问控制</text>
+          <path d="M220 187H262M476 187H518" stroke="#64748b" stroke-width="1.5" marker-end="url(#observe-arrow)"/>
+          <rect x="760" y="62" width="204" height="76" rx="7" fill="rgba(136,19,55,0.2)" stroke="#fb7185"/><text x="862" y="88" fill="white" font-size="10" text-anchor="middle">告警与 On-call</text><text x="862" y="112" fill="#94a3b8" font-size="8" text-anchor="middle">SLO / 症状 / 分级 / 路由</text>
+          <rect x="760" y="162" width="204" height="76" rx="7" fill="rgba(120,53,15,0.25)" stroke="#fbbf24"/><text x="862" y="188" fill="white" font-size="10" text-anchor="middle">Runbook 与止损</text><text x="862" y="212" fill="#94a3b8" font-size="8" text-anchor="middle">回滚 · 降级 · 切换 · 沟通</text>
+          <rect x="760" y="262" width="204" height="76" rx="7" fill="rgba(76,29,149,0.3)" stroke="#a78bfa"/><text x="862" y="288" fill="white" font-size="10" text-anchor="middle">复盘与行动项</text><text x="862" y="312" fill="#94a3b8" font-size="8" text-anchor="middle">时间线 · 根因 · 负责人 · 期限</text>
+          <path d="M714 100H756M862 138V158M862 238V258" stroke="#64748b" marker-end="url(#observe-arrow)"/>
+          <path d="M760 300H742Q730 300 730 312V384Q730 396 718 396H140Q128 396 128 384V316" fill="none" stroke="#a78bfa" stroke-width="1.2" stroke-dasharray="5,4"/>
+          <text x="500" y="438" fill="#475569" font-size="8" text-anchor="middle">监控系统本身也要高可用、有备份、有“监控系统挂了”的外部探测。</text><text x="500" y="468" fill="#475569" font-size="8" text-anchor="middle">Dashboard 用来看趋势；告警必须对应明确、可执行的响应。</text>
+        </svg>
+      </div>
+      <div class="table-wrap"><table>
+        <tr><th>方法 / 信号</th><th>主要看什么</th><th>实践提醒</th></tr>
+        <tr><td><strong>四个黄金信号</strong></td><td>延迟、流量、错误、饱和度</td><td>优先从用户入口与关键业务旅程观察，再下钻内部组件</td></tr>
+        <tr><td><strong>USE 方法</strong></td><td>资源利用率 Utilization、饱和度 Saturation、错误 Errors</td><td>适合 CPU、内存、磁盘、网络等资源排障，与黄金信号互补</td></tr>
+        <tr><td><strong>Prometheus</strong></td><td>按时间抓取并保存指标，用 PromQL 查询和告警</td><td>标签基数过高会消耗大量内存与存储；不要把 user_id、request_id 当指标标签</td></tr>
+        <tr><td><strong>日志</strong></td><td>离散事件、错误堆栈、审计与排障上下文</td><td>结构化输出、统一级别、trace_id、脱敏、采样与保留周期；不要记录密码和令牌</td></tr>
+        <tr><td><strong>调用链</strong></td><td>一次请求跨服务、队列和依赖的耗时关系</td><td>全量采集可能昂贵，可采样；错误与慢请求采样策略要保留诊断价值</td></tr>
+        <tr><td><strong>K8s Events</strong></td><td>调度失败、拉镜像失败、OOM、探针和驱逐等控制面事件</td><td>事件有保留时间，不等于完整审计日志；需要及时采集重要事件</td></tr>
+      </table></div>
+    </div>
+
+    <div class="section">
+      <h2>五、SLI / SLO 与告警：报“需要行动的症状”</h2>
+      <p><strong>SLI</strong> 是实际测量指标，<strong>SLO</strong> 是目标，<strong>SLA</strong> 通常是对外的承诺及后果。错误预算 = 1 − SLO，它允许团队用有限故障额度平衡迭代速度和可靠性。</p>
+      <div class="example"><h3>99.9% 的月度可用性意味着什么？</h3>按 30 天计算，错误预算约为 <strong>30 × 24 × 60 × 0.1% = 43.2 分钟</strong>。但“时间可用性”不一定适合所有服务，也可用成功请求数 ÷ 有效请求总数定义 SLI。应排除哪些无效请求、如何计算部分降级，都要写清楚。<br>告警不应简单等“43.2 分钟用完”才触发，而应根据错误预算消耗速度（burn rate）设置快速与慢速窗口，兼顾及时发现和减少噪声。</div>
+      <div class="table-wrap"><table>
+        <tr><th>告警设计项</th><th>应该怎么做</th><th>反例</th></tr>
+        <tr><td><strong>症状与原因</strong></td><td>P0/P1 优先报用户错误率、延迟、可用性和数据风险；CPU 等作为诊断上下文</td><td>每台机器 CPU 超 80% 都电话叫醒，却不管用户是否受影响</td></tr>
+        <tr><td><strong>分组 / 抑制</strong></td><td>同一故障域合并通知，上游全站故障时抑制大量下游重复告警</td><td>交换机故障产生几百条节点告警，值班者找不到主事件</td></tr>
+        <tr><td><strong>静默 Silence</strong></td><td>维护窗口内按明确范围、时限和审批静默，并保留变更记录</td><td>永久静音整个 Namespace，维护结束后忘记恢复</td></tr>
+        <tr><td><strong>通知路由</strong></td><td>按服务所有权、严重度和工作时间路由，明确升级与接管人</td><td>所有告警发大群，最终没人知道谁负责</td></tr>
+        <tr><td><strong>Runbook</strong></td><td>每条页面级告警附影响、诊断、止损、升级和回退步骤</td><td>只有“服务异常”，值班者只能凭经验猜</td></tr>
+        <tr><td><strong>通知链路自检</strong></td><td>定期测试 Alertmanager、短信/电话/IM、值班轮换与外部探测</td><td>监控正常，但 webhook 证书过期导致告警没有送达</td></tr>
+      </table></div>
+    </div>
+
+    <div class="section">
+      <h2>六、故障处理：先止损，再查根因，最后防止复发</h2>
+      <ol>
+        <li><strong>确认影响：</strong>哪些用户、区域、功能和数据受到影响？从什么时候开始？是否仍在扩大？</li>
+        <li><strong>建立协作：</strong>明确 Incident Commander、技术处理、沟通和记录角色，严重事件使用统一频道和时间线。</li>
+        <li><strong>优先止损：</strong>暂停发布、回滚、限流、降级、摘除异常实例、切换流量或启用只读；不要为找根因而拖延恢复。</li>
+        <li><strong>保留证据：</strong>在安全与隐私允许范围内记录指标、日志、版本、配置、操作和时间，避免无计划重启抹掉现场。</li>
+        <li><strong>验证恢复：</strong>不仅看进程 Up，还要看真实请求、关键业务、积压消费、数据一致性和错误预算。</li>
+        <li><strong>无责复盘：</strong>分析技术与管理条件，不找“谁犯了错”代替原因；行动项要有负责人、期限和验证方式。</li>
+      </ol>
+      <div class="table-wrap"><table>
+        <tr><th>常见现象</th><th>第一轮检查</th><th>可能的止损方式</th></tr>
+        <tr><td><strong>Pod CrashLoopBackOff</strong></td><td>当前与前一个容器日志、退出码、事件、配置、Secret、依赖、探针</td><td>回滚版本或配置；修正探针；先保持可用旧副本</td></tr>
+        <tr><td><strong>Pending</strong></td><td>调度事件、requests、节点资源、亲和、污点和 PVC 绑定</td><td>调整错误约束、扩节点池或释放明确闲置资源，不盲目删除他人工作负载</td></tr>
+        <tr><td><strong>ImagePullBackOff</strong></td><td>镜像名和 digest、仓库凭据、网络、代理、限流</td><td>回退到可拉取版本、修复凭据或镜像同步</td></tr>
+        <tr><td><strong>Service 503</strong></td><td>EndpointSlice、readiness、Selector、入口路由、NetworkPolicy</td><td>摘异常版本、恢复端点、回滚入口配置</td></tr>
+        <tr><td><strong>节点 NotReady</strong></td><td>kubelet、容器运行时、磁盘压力、网络、云主机状态</td><td>隔离故障域、按预案迁移工作负载，保留控制面多数派</td></tr>
+        <tr><td><strong>发布突然全量</strong></td><td>更新策略、控制器事件、CD / GitOps 差异、是否多控制器争夺同一对象</td><td>暂停同步和发布，确认期望状态后再回滚，避免自动系统再次覆盖</td></tr>
+      </table></div>
+    </div>
+
+    <div class="section">
+      <h2>七、升级、安全与例行运维</h2>
+      <div class="table-wrap"><table>
+        <tr><th>工作</th><th>标准做法</th><th>验收点</th></tr>
+        <tr><td><strong>节点维护</strong></td><td>先确认控制面与数据副本健康，再 cordon / drain；尊重 PDB，按故障域逐批升级</td><td>剩余容量足够、Stateful 工作负载有副本、驱逐完成、节点回归后服务正常</td></tr>
+        <tr><td><strong>K8s 升级</strong></td><td>阅读版本偏差和弃用说明，备份 etcd，测试控制面、节点、CNI、CSI、Ingress 与插件兼容性</td><td>预生产演练、可回退或重建、API 兼容、工作负载与数据验证</td></tr>
+        <tr><td><strong>身份与权限</strong></td><td>MFA、最小权限、短期凭据、独立管理员账号、ServiceAccount 与 RBAC 审计</td><td>离职和轮换流程有效；不使用共享长期 Token；高风险权限定期复核</td></tr>
+        <tr><td><strong>Secret 与证书</strong></td><td>专用 Secret 管理或加密、自动轮换、到期告警、最小可见范围</td><td>不出现在 Git、镜像、日志和工单；轮换期间旧新证书平滑过渡</td></tr>
+        <tr><td><strong>供应链与补丁</strong></td><td>固定镜像 digest、依赖扫描、SBOM、签名和来源验证、按风险安排补丁</td><td>不是“扫描为零”就安全；例外有期限，运行时也有最小权限和只读文件系统</td></tr>
+        <tr><td><strong>备份与恢复</strong></td><td>etcd、声明式配置、应用数据分别备份；异地、不可变、独立凭据</td><td>恢复整个集群与关键应用，测量真实 RPO / RTO，而不是只看备份任务成功</td></tr>
+      </table></div>
+      <div class="cards">
+        <div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>每日 / 每周</h3></div><ul><li>• 未解决 P0/P1、错误预算和关键业务 SLI</li><li>• 控制面、节点、证书、备份和告警链路</li><li>• 容量异常、Pending、CrashLoop、PVC 与存储水位</li><li>• 漏洞与变更队列、过期 Runbook 和行动项</li></ul></div>
+        <div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>每月 / 每季度</h3></div><ul><li>• 按增长趋势更新容量与成本预测</li><li>• 权限复核、补丁窗口与证书轮换验证</li><li>• 节点故障、可用区故障、备份恢复演练</li><li>• 压测发布回滚和峰值扩容，更新 SLO 与预算</li></ul></div>
+        <div class="card"><div class="card-header"><div class="card-dot rose"></div><h3>常见误区</h3></div><ul><li>• Pod 自动重启就等于业务自动恢复</li><li>• 副本很多，却全在同一故障域</li><li>• Dashboard 很多，但没有可行动告警</li><li>• HPA 能替代容量规划与下游限流</li><li>• 回滚只考虑镜像，不考虑数据库</li><li>• 备份成功、监控成功就等于恢复成功</li></ul></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>八、一套最小可落地的运维基线</h2>
+      <ol>
+        <li><strong>资产与所有权：</strong>每个服务有负责人、架构图、依赖清单、环境、资源池和数据分级。</li>
+        <li><strong>版本化：</strong>应用、配置、基础设施和 Runbook 有版本；生产变更可追溯、可评审。</li>
+        <li><strong>交付：</strong>CI 构建不可变制品，CD 渐进发布，自动检查与明确回退边界。</li>
+        <li><strong>运行时：</strong>requests、探针、PDB、拓扑分布、资源配额、网络策略和最小权限。</li>
+        <li><strong>观测：</strong>入口和业务 SLI、四大黄金信号、日志与 trace 关联、告警到人和 Runbook。</li>
+        <li><strong>恢复：</strong>备份恢复、节点故障、发布回滚、异地切换定期演练，并记录真实耗时。</li>
+        <li><strong>改进：</strong>容量评审、事件复盘和成本优化进入同一待办系统，持续跟踪到验证完成。</li>
+      </ol>
+      <p>现有仓库还可继续配合阅读：<a href="../../k8s/k8s.html">Kubernetes 基础</a>与<a href="../../monitor/prometheus/prometheus.html">Prometheus 基础</a>。先在本机或测试集群练习声明式部署、探针和滚动发布，再练习监控与故障演练，不要直接拿生产集群做第一次实验。</p>
+    </div>
+
+    <p class="footer">集群学习笔记 · 运维篇<br>发布要渐进，变更可追溯，告警可行动，恢复要演练；自动化的目标是降低重复与人为差异，不是取消审批和判断。</p>
+  </div>
+
+  <script>
+    async function capture() { const el = document.getElementById('report-container'); const r = el.getBoundingClientRect(); const pad = 32; return html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: e => e.classList && (e.classList.contains('toolbar') || e.classList.contains('doc-nav')), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 }); }
+    function feedback(btn, text) { const orig = btn.dataset.orig || btn.textContent; btn.dataset.orig = orig; btn.textContent = text; setTimeout(() => btn.textContent = orig, 2000); }
+    async function copyAsImage(btn) { try { const canvas = await capture(); const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); feedback(btn, '✓ Copied!'); } catch (e) { feedback(btn, '✗ Failed'); } }
+    async function downloadPNG(btn) { feedback(btn, '⏳ ...'); try { const canvas = await capture(); const link = document.createElement('a'); link.download = 'cluster-operations.png'; link.href = canvas.toDataURL('image/png'); link.click(); feedback(btn, '✓ Done!'); } catch (e) { feedback(btn, '✗ Failed'); } }
+    async function downloadPDF(btn) { feedback(btn, '⏳ ...'); try { const canvas = await capture(); const { jsPDF } = window.jspdf; const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait'; const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] }); pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, canvas.width, canvas.height); pdf.save('cluster-operations.pdf'); feedback(btn, '✓ Done!'); } catch (e) { feedback(btn, '✗ Failed'); } }
+  </script>
+</body>
+</html>

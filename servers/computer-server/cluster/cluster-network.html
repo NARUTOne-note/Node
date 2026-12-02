@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>集群网络怎么连 · 从网线到 Kubernetes</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root { color-scheme: dark; }
+    body { font-family: 'JetBrains Mono', monospace; background: #020617; min-height: 100vh; padding: 2rem; color: white; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .doc-nav { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.25rem; font-size: 0.75rem; }
+    .doc-nav a { color: #94a3b8; text-decoration: none; }
+    .doc-nav a:hover { color: #22d3ee; }
+    .doc-nav strong { color: #22d3ee; font-weight: 500; }
+    .header { margin-bottom: 2rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #22d3ee; border-radius: 50%; animation: pulse 2s infinite; flex-shrink: 0; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; line-height: 1.6; }
+    .diagram-container { background: rgba(15, 23, 42, 0.5); border-radius: 1rem; border: 1px solid #1e293b; padding: 1.5rem; overflow-x: auto; }
+    svg { width: 100%; min-width: 900px; display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 2rem; }
+    .card { background: rgba(15, 23, 42, 0.5); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+    .card-dot.amber { background: #fbbf24; }
+    .card-dot.rose { background: #fb7185; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; }
+    .card li { margin-bottom: 0.375rem; line-height: 1.6; }
+    .section { margin-top: 2.5rem; }
+    .section h2 { font-size: 1.05rem; margin-bottom: 0.5rem; }
+    .section h3 { font-size: 0.85rem; margin: 1.25rem 0 0.5rem; color: #e2e8f0; }
+    .section > p, .section > ul { color: #94a3b8; font-size: 0.8rem; margin-bottom: 1rem; line-height: 1.75; }
+    .section > ul { padding-left: 1.25rem; }
+    .section li { margin-bottom: 0.35rem; }
+    .table-wrap { overflow-x: auto; border-radius: 0.75rem; border: 1px solid #1e293b; }
+    table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 0.78rem; background: rgba(15, 23, 42, 0.5); }
+    th, td { padding: 0.65rem 0.75rem; text-align: left; border-bottom: 1px solid #1e293b; vertical-align: top; line-height: 1.6; }
+    tr:last-child td { border-bottom: none; }
+    th { color: #e2e8f0; background: rgba(30, 41, 59, 0.6); font-weight: 600; }
+    td { color: #94a3b8; }
+    td strong { color: #e2e8f0; font-weight: 500; }
+    .example { margin-top: 1rem; background: rgba(8, 51, 68, 0.2); border: 1px dashed #22d3ee; border-radius: 0.75rem; padding: 1rem 1.25rem; color: #94a3b8; font-size: 0.78rem; line-height: 1.75; }
+    .example h3 { color: #22d3ee; font-size: 0.85rem; margin: 0 0 0.5rem; }
+    .warning { border-color: #fbbf24; background: rgba(120, 53, 15, 0.12); }
+    .warning h3 { color: #fbbf24; }
+    code { color: #a5f3fc; background: rgba(8, 51, 68, 0.45); border-radius: 0.25rem; padding: 0.08rem 0.3rem; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; line-height: 1.7; }
+    .toolbar { display: flex; gap: 0.5rem; margin-left: auto; flex-shrink: 0; align-items: center; }
+    .toolbar-toggle { background: transparent; border: none; color: #475569; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0.25rem 0.5rem; border-radius: 0.375rem; }
+    .toolbar-toggle:hover { color: #94a3b8; background: rgba(30, 41, 59, 0.5); }
+    .toolbar-actions { display: none; gap: 0.5rem; }
+    .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button { background: rgba(30, 41, 59, 0.8); border: 1px solid #334155; color: #94a3b8; padding: 0.375rem 0.75rem; border-radius: 0.375rem; font-family: inherit; font-size: 0.75rem; cursor: pointer; white-space: nowrap; }
+    .toolbar-actions button:hover { background: rgba(51, 65, 85, 0.8); color: white; }
+    @media (max-width: 640px) { body { padding: 1rem; } h1 { font-size: 1.15rem; } .subtitle { margin-left: 0; } .header-row { flex-wrap: wrap; } .toolbar { margin-left: 0; } }
+    @media print { body { background: #020617; padding: 1rem; } .toolbar, .doc-nav { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="container" id="report-container">
+    <nav class="doc-nav"><a href="./README.md">← 集群笔记索引</a><a href="./cluster-overview.html">总览</a><a href="./server-sizing.html">选型</a><strong>网络</strong><a href="./cluster-storage.html">存储</a><a href="./cluster-operations.html">运维</a></nav>
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>集群网络怎么连：从一根网线到一次 HTTPS 请求</h1>
+        <div class="toolbar">
+          <div class="toolbar-actions"><button onclick="copyAsImage(this)">📋 Copy</button><button onclick="downloadPNG(this)">🖼️ PNG</button><button onclick="downloadPDF(this)">📄 PDF</button></div>
+          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Export options" aria-label="Export options">⋯</button>
+        </div>
+      </div>
+      <p class="subtitle">网络不是“插上网线就结束”，而是地址、路由、域名、连接、负载均衡、安全策略共同组成的一条路</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 790" role="img" aria-labelledby="network-main-title network-main-desc">
+        <title id="network-main-title">集群网络的三层视图</title>
+        <desc id="network-main-desc">上方为用户请求链路，中间为双机架 Leaf Spine 物理网络，下方为 Kubernetes Service 与 Pod 网络。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#64748b"/></marker>
+          <marker id="arrow-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#22d3ee"/></marker>
+          <marker id="arrow-emerald" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#34d399"/></marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0L0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern>
+        </defs>
+        <rect width="1000" height="790" fill="url(#grid)"/>
+
+        <text x="36" y="34" fill="white" font-size="12" font-weight="600">① 用户看到的一次请求：每一站都可能成为瓶颈</text>
+        <rect x="36" y="52" width="126" height="78" rx="8" fill="rgba(30,41,59,0.65)" stroke="#94a3b8"/>
+        <text x="99" y="79" fill="white" font-size="11" text-anchor="middle">用户 / 客户端</text><text x="99" y="101" fill="#94a3b8" font-size="8" text-anchor="middle">输入 api.example.com</text>
+        <rect x="194" y="52" width="126" height="78" rx="8" fill="rgba(76,29,149,0.35)" stroke="#a78bfa"/>
+        <text x="257" y="75" fill="white" font-size="11" text-anchor="middle">DNS</text><text x="257" y="96" fill="#94a3b8" font-size="8" text-anchor="middle">域名 → IP</text><text x="257" y="113" fill="#94a3b8" font-size="8" text-anchor="middle">TTL 控制缓存时间</text>
+        <rect x="352" y="52" width="126" height="78" rx="8" fill="rgba(120,53,15,0.3)" stroke="#fbbf24"/>
+        <text x="415" y="75" fill="white" font-size="11" text-anchor="middle">边界入口</text><text x="415" y="96" fill="#94a3b8" font-size="8" text-anchor="middle">防火墙 / WAF / LB</text><text x="415" y="113" fill="#94a3b8" font-size="8" text-anchor="middle">TLS 常在此终止</text>
+        <rect x="510" y="52" width="126" height="78" rx="8" fill="rgba(8,51,68,0.4)" stroke="#22d3ee"/>
+        <text x="573" y="75" fill="white" font-size="11" text-anchor="middle">Ingress / Gateway</text><text x="573" y="96" fill="#94a3b8" font-size="8" text-anchor="middle">按域名、路径转发</text><text x="573" y="113" fill="#94a3b8" font-size="8" text-anchor="middle">L7 HTTP 路由</text>
+        <rect x="668" y="52" width="126" height="78" rx="8" fill="rgba(6,78,59,0.35)" stroke="#34d399"/>
+        <text x="731" y="75" fill="white" font-size="11" text-anchor="middle">Service</text><text x="731" y="96" fill="#94a3b8" font-size="8" text-anchor="middle">稳定名称与虚拟 IP</text><text x="731" y="113" fill="#94a3b8" font-size="8" text-anchor="middle">只选 Ready 端点</text>
+        <rect x="826" y="52" width="138" height="78" rx="8" fill="rgba(8,51,68,0.4)" stroke="#22d3ee"/>
+        <text x="895" y="75" fill="white" font-size="11" text-anchor="middle">应用 Pod</text><text x="895" y="96" fill="#94a3b8" font-size="8" text-anchor="middle">真正处理请求</text><text x="895" y="113" fill="#94a3b8" font-size="8" text-anchor="middle">Pod IP 可以变化</text>
+        <path d="M162 91H190M320 91H348M478 91H506M636 91H664M794 91H822" stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+        <path d="M895 132V151Q895 158 887 158H107Q99 158 99 150V134" fill="none" stroke="#22d3ee" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow-cyan)"/>
+        <text x="497" y="177" fill="#94a3b8" font-size="9" text-anchor="middle">响应沿连接返回；排障时要分清“域名失败、连接失败、TLS 失败、HTTP 失败”</text>
+
+        <text x="36" y="214" fill="white" font-size="12" font-weight="600">② 机房里的真实道路：Underlay 底层网络</text>
+        <rect x="36" y="232" width="928" height="238" rx="10" fill="rgba(6,78,59,0.12)" stroke="#34d399" stroke-dasharray="7,4"/>
+        <rect x="374" y="250" width="110" height="48" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399"/>
+        <rect x="516" y="250" width="110" height="48" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399"/>
+        <text x="429" y="278" fill="white" font-size="10" text-anchor="middle">Spine A</text><text x="571" y="278" fill="white" font-size="10" text-anchor="middle">Spine B</text>
+        <rect x="150" y="354" width="126" height="48" rx="6" fill="rgba(8,51,68,0.45)" stroke="#22d3ee"/>
+        <rect x="296" y="354" width="126" height="48" rx="6" fill="rgba(8,51,68,0.45)" stroke="#22d3ee"/>
+        <rect x="578" y="354" width="126" height="48" rx="6" fill="rgba(8,51,68,0.45)" stroke="#22d3ee"/>
+        <rect x="724" y="354" width="126" height="48" rx="6" fill="rgba(8,51,68,0.45)" stroke="#22d3ee"/>
+        <text x="213" y="382" fill="white" font-size="10" text-anchor="middle">TOR A1</text><text x="359" y="382" fill="white" font-size="10" text-anchor="middle">TOR A2</text><text x="641" y="382" fill="white" font-size="10" text-anchor="middle">TOR B1</text><text x="787" y="382" fill="white" font-size="10" text-anchor="middle">TOR B2</text>
+        <path d="M390 298L225 350M468 298L348 350M532 298L652 350M610 298L775 350M415 298L280 340M585 298L720 340M455 298L590 340M545 298L410 340" fill="none" stroke="#34d399" stroke-width="1.2"/>
+        <rect x="160" y="418" width="252" height="34" rx="5" fill="rgba(30,41,59,0.7)" stroke="#64748b"/>
+        <rect x="588" y="418" width="252" height="34" rx="5" fill="rgba(30,41,59,0.7)" stroke="#64748b"/>
+        <text x="286" y="439" fill="#94a3b8" font-size="9" text-anchor="middle">机架 A：服务器双网口 / 双上联</text><text x="714" y="439" fill="#94a3b8" font-size="9" text-anchor="middle">机架 B：跨机架放置副本</text>
+        <path d="M213 402V414M359 402V414M641 402V414M787 402V414" stroke="#64748b" marker-end="url(#arrow)"/>
+        <text x="78" y="277" fill="#fbbf24" font-size="9">独立带外网</text><text x="78" y="296" fill="#94a3b8" font-size="8">BMC / 交换机管理口</text><text x="78" y="313" fill="#94a3b8" font-size="8">业务网断了仍能救援</text>
+        <text x="730" y="324" fill="#22d3ee" font-size="8">Leaf-Spine：多条等价路径</text>
+        <text x="500" y="488" fill="#94a3b8" font-size="8" text-anchor="middle">双交换机上联需要 MLAG / 堆叠或三层路由等配套设计，不是插两根线就自动高可用</text>
+
+        <text x="36" y="528" fill="white" font-size="12" font-weight="600">③ 容器看到的虚拟道路：Overlay 与 Kubernetes</text>
+        <rect x="36" y="546" width="928" height="190" rx="10" fill="rgba(76,29,149,0.12)" stroke="#a78bfa" stroke-dasharray="7,4"/>
+        <rect x="62" y="572" width="196" height="104" rx="7" fill="rgba(30,41,59,0.55)" stroke="#94a3b8"/>
+        <text x="160" y="593" fill="white" font-size="10" text-anchor="middle">Node A</text>
+        <rect x="80" y="608" width="70" height="42" rx="5" fill="rgba(8,51,68,0.5)" stroke="#22d3ee"/><rect x="166" y="608" width="70" height="42" rx="5" fill="rgba(8,51,68,0.5)" stroke="#22d3ee"/>
+        <text x="115" y="633" fill="#94a3b8" font-size="8" text-anchor="middle">Pod A1</text><text x="201" y="633" fill="#94a3b8" font-size="8" text-anchor="middle">Pod A2</text>
+        <rect x="742" y="572" width="196" height="104" rx="7" fill="rgba(30,41,59,0.55)" stroke="#94a3b8"/>
+        <text x="840" y="593" fill="white" font-size="10" text-anchor="middle">Node B</text>
+        <rect x="760" y="608" width="70" height="42" rx="5" fill="rgba(8,51,68,0.5)" stroke="#22d3ee"/><rect x="846" y="608" width="70" height="42" rx="5" fill="rgba(8,51,68,0.5)" stroke="#22d3ee"/>
+        <text x="795" y="633" fill="#94a3b8" font-size="8" text-anchor="middle">Pod B1</text><text x="881" y="633" fill="#94a3b8" font-size="8" text-anchor="middle">Pod B2</text>
+        <rect x="352" y="566" width="296" height="58" rx="7" fill="rgba(6,78,59,0.4)" stroke="#34d399"/>
+        <text x="500" y="589" fill="white" font-size="10" text-anchor="middle">kube-dns + Service：稳定入口</text><text x="500" y="609" fill="#94a3b8" font-size="8" text-anchor="middle">Endpoints 随 Pod 健康状态变化</text>
+        <path d="M352 600H258M648 600H742" stroke="#34d399" marker-end="url(#arrow-emerald)"/>
+        <path d="M258 642H742" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="5,4"/>
+        <text x="500" y="650" fill="#a78bfa" font-size="8" text-anchor="middle">CNI 负责 Pod 互通；VXLAN 等 Overlay 跑在底层 IP 网络之上</text>
+        <rect x="312" y="672" width="376" height="42" rx="6" fill="rgba(136,19,55,0.25)" stroke="#fb7185"/>
+        <text x="500" y="690" fill="white" font-size="9" text-anchor="middle">NetworkPolicy：哪些 Pod 能访问哪些端口</text><text x="500" y="705" fill="#94a3b8" font-size="8" text-anchor="middle">默认通常是放行；需要 CNI 插件支持并显式配置策略</text>
+
+        <text x="36" y="770" fill="#475569" font-size="8">读图顺序：请求链路 → 物理链路 → 容器虚拟链路；三者叠在一起，才是一次完整的访问。</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>用“寄快递”理解协议</h3></div><ul><li>• IP 地址：送到哪栋楼</li><li>• 端口：交给楼里哪个窗口</li><li>• 路由：选择下一段路</li><li>• TCP：可靠运输，会确认与重传</li><li>• UDP：轻量发送，不保证送达</li><li>• TLS：加密并验证对端身份</li></ul></div>
+      <div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>先看流量方向</h3></div><ul><li>• 南北向：用户 ↔ 集群入口</li><li>• 东西向：Pod、存储、数据库互访</li><li>• 复制、备份、重建常挤满东西向</li><li>• 管理流量与业务流量要隔离</li><li>• 带宽大不等于延迟低、丢包少</li></ul></div>
+      <div class="card"><div class="card-header"><div class="card-dot violet"></div><h3>三个容易混淆的名字</h3></div><ul><li>• Switch：主要根据 MAC 转发二层帧</li><li>• Router：主要根据 IP 跨网段转发</li><li>• Load Balancer：把连接或请求分给后端</li><li>• DNS：负责名字解析，不保证实时切换</li><li>• NAT：转换地址，不等于完整防火墙</li></ul></div>
+      <div class="card"><div class="card-header"><div class="card-dot amber"></div><h3>网络高可用的核心</h3></div><ul><li>• 双网口、双上联、双 TOR、双 Spine</li><li>• 两条链路不能共用同一个隐蔽单点</li><li>• 健康检查要真实反映后端能力</li><li>• 摘除节点前停止接新连接并优雅退出</li><li>• 故障切换要实际断链路验证</li></ul></div>
+    </div>
+
+    <div class="section">
+      <h2>一、先掌握五个基础概念</h2>
+      <p>不要把协议名称当成孤立定义。每个概念都在回答“数据怎样找到正确目的地”的一部分。</p>
+      <div class="table-wrap"><table>
+        <tr><th>概念</th><th>解决什么问题</th><th>入门时最需要知道什么</th></tr>
+        <tr><td><strong>MAC / ARP / NDP</strong></td><td>同一二层网络里找到具体网卡；IPv4 用 ARP，IPv6 用 NDP</td><td>跨路由器后 MAC 会逐跳改变，目标 IP 通常不变；ARP/NDP 异常会表现为同网段也不通</td></tr>
+        <tr><td><strong>IP / CIDR / 子网</strong></td><td>给接口编址并划分网络，例如 <code>10.20.8.0/24</code></td><td><code>/24</code> 表示 24 位网络前缀，共 256 个地址；传统子网常可分配 254 个，云网络可能额外保留</td></tr>
+        <tr><td><strong>路由 / 默认网关</strong></td><td>目的地址不在本网段时，决定下一跳交给谁</td><td>两端都要有回程路由；“去得通”不代表“回得来”，非对称路径还要检查有状态防火墙</td></tr>
+        <tr><td><strong>TCP / UDP / 端口</strong></td><td>把数据交给主机上的具体应用</td><td>TCP 有握手、顺序、重传和拥塞控制；UDP 不等于永远更快，可靠性需由应用或 QUIC 等协议补充</td></tr>
+        <tr><td><strong>DNS / TTL</strong></td><td>把名字解析为 IP 或其他记录</td><td>解析结果会被缓存；修改记录后不一定立即生效。DNS 故障经常看起来像“所有服务都挂了”</td></tr>
+      </table></div>
+      <div class="example"><h3>把 HTTP 和 TLS 放到正确的位置</h3>TLS 为连接提供加密、完整性和身份验证；HTTPS 就是 HTTP 跑在 TLS 之上。TLS 终止在负载均衡器时，LB 到 Pod 是否再加密要单独设计。证书域名不匹配、证书过期、信任链缺失，都不是“网络不通”，而是 TLS 验证失败。</div>
+    </div>
+
+    <div class="section">
+      <h2>二、物理网络：从接入到数据中心互联</h2>
+      <div class="table-wrap"><table>
+        <tr><th>部件 / 技术</th><th>作用</th><th>设计关注点</th></tr>
+        <tr><td><strong>网卡 / 光模块 / DAC / 光纤</strong></td><td>服务器接入网络</td><td>速率只是其一，还要核对模块兼容性、单双模、收发功率、距离、接口错误和冗余接法</td></tr>
+        <tr><td><strong>TOR / Leaf</strong></td><td>接入本机架或本区域服务器</td><td>下联总带宽、上联总带宽、缓存、故障域；25GbE 接入常配 100GbE 上联</td></tr>
+        <tr><td><strong>Spine</strong></td><td>连接所有 Leaf，提供横向扩展的多路径骨干</td><td>Leaf 通常连接每台 Spine；扩容 Spine 增加骨干能力，避免所有流量挤过单一核心</td></tr>
+        <tr><td><strong>VLAN</strong></td><td>在共享交换网络中划分二层广播域</td><td>隔离不是天然安全边界；跨网段仍需路由和访问控制，VLAN 编号还要统一台账</td></tr>
+        <tr><td><strong>LACP / Bond</strong></td><td>聚合链路、增加带宽与链路冗余</td><td>单流通常不会随意拆分；跨两台交换机聚合需要 MLAG / 堆叠等支持，必须验证控制面故障</td></tr>
+        <tr><td><strong>OSPF / BGP / ECMP</strong></td><td>动态传播路由，并可通过等价多路径转发</td><td>数据中心常用 BGP 构建 Underlay；路径切换、MTU、路由泄漏和策略变更都要监控</td></tr>
+        <tr><td><strong>VXLAN / Overlay</strong></td><td>在现有 IP 网络上构建虚拟二层或三层网络</td><td>解耦虚拟网络与物理布线，但增加封装开销和排障层次；MTU 不一致会造成隐蔽丢包</td></tr>
+      </table></div>
+      <h3>为什么要计算超配比？</h3>
+      <p>超配比 = 所有下联端口总带宽 ÷ 所有上联端口总带宽。例如 48 × 25GbE 下联、4 × 100GbE 上联，理论超配比是 <strong>1200:400 = 3:1</strong>。并非 3:1 就一定差：普通 Web 流量可能够用，分布式存储、AI 训练和大规模备份则需要更低超配、更多上联或无阻塞设计。</p>
+      <div class="example warning"><h3>网络冗余要沿完整路径检查</h3>服务器有两个网口，但最终接回同一台 TOR；双 TOR 又共用同一台 Spine、同一供电或同一光纤管道，都仍存在单点。画图时应标出设备、板卡、链路、供电和物理路径，而不是只数“线有几根”。</div>
+    </div>
+
+    <div class="section">
+      <h2>三、负载均衡、入口与安全边界</h2>
+      <div class="table-wrap"><table>
+        <tr><th>组件</th><th>能看到什么</th><th>适合做什么</th><th>不能误解成什么</th></tr>
+        <tr><td><strong>L4 负载均衡</strong></td><td>IP、TCP/UDP 端口、连接</td><td>高并发转发、TCP/UDP 服务、TLS 透传</td><td>通常不能按 HTTP 路径或 Header 路由</td></tr>
+        <tr><td><strong>L7 负载均衡 / Ingress</strong></td><td>HTTP 域名、路径、Header 等</td><td>路由、TLS 终止、限流、灰度、重写</td><td>功能更多不代表性能无限，配置和连接数也要治理</td></tr>
+        <tr><td><strong>防火墙 / 安全组</strong></td><td>五元组、连接状态、区域等</td><td>限制网络或主机入口出口</td><td>不能代替应用鉴权和漏洞修复</td></tr>
+        <tr><td><strong>NetworkPolicy</strong></td><td>Pod、Namespace、端口等 K8s 身份</td><td>限制 Pod 间及出入站访问</td><td>不是加密协议，也需要 CNI 支持；默认往往不是 deny</td></tr>
+        <tr><td><strong>WAF / API 网关</strong></td><td>HTTP 内容、API 身份、业务规则</td><td>Web 攻击防护、认证、配额、审计</td><td>不能修掉后端应用本身的逻辑漏洞</td></tr>
+      </table></div>
+      <p>上线或摘流量时，要同时配置<strong>健康检查、连接 draining、超时、重试和连接池</strong>。重试不是越多越好：无幂等保护的请求不能盲目重试，多层同时重试还可能形成重试风暴。建议设置超时、指数退避、抖动、重试预算和熔断。</p>
+    </div>
+
+    <div class="section">
+      <h2>四、Kubernetes 网络：Pod 会消失，Service 保持稳定</h2>
+      <div class="table-wrap"><table>
+        <tr><th>对象 / 组件</th><th>一句话作用</th><th>排障重点</th></tr>
+        <tr><td><strong>Pod IP</strong></td><td>Pod 的网络身份；同一 Pod 内容器共享网络命名空间</td><td>Pod 重建后 IP 可变，不应让业务写死；跨节点互通由 CNI 实现</td></tr>
+        <tr><td><strong>CNI</strong></td><td>给 Pod 配地址、路由和虚拟链路，可能使用路由或 Overlay</td><td>IP 地址池耗尽、节点路由、VXLAN、MTU、策略支持和组件日志</td></tr>
+        <tr><td><strong>Service</strong></td><td>提供稳定名称、虚拟 IP 和端点发现，本身不是运行中的应用进程</td><td>Selector 是否匹配、EndpointSlice 是否有 Ready 地址、目标端口是否正确</td></tr>
+        <tr><td><strong>kube-proxy / eBPF 数据面</strong></td><td>把 Service 流量转发到实际 Pod，具体实现因方案而异</td><td>规则或 eBPF 程序、会话保持、conntrack、跨节点转发</td></tr>
+        <tr><td><strong>kube-dns / CoreDNS</strong></td><td>把 Service 名称解析为集群地址</td><td>Pod 的 DNS 配置、上游 DNS、缓存、超时、查询量和服务端点</td></tr>
+        <tr><td><strong>Ingress / Gateway API</strong></td><td>定义集群外部到内部 HTTP 等流量的入口与路由</td><td>控制器 Pod、监听器、证书、路由匹配、后端 Service 和客户端真实 IP</td></tr>
+      </table></div>
+      <div class="example"><h3>Service 有地址，为什么还是 503？</h3>Service 只是稳定入口，并不会凭空产生后端。常见原因是 Selector 标签写错、Pod 没通过 readiness、容器端口与 targetPort 不匹配、NetworkPolicy 拒绝，或入口控制器没有正确更新。先查 EndpointSlice，再沿入口到 Pod 逐跳验证。</div>
+    </div>
+
+    <div class="section">
+      <h2>五、带宽、连接数和 MTU：网络也要做容量规划</h2>
+      <p>网络不能只看“万兆还是千兆”。至少同时估算吞吐、包速率 PPS、连接数、新建连接速率和时延，并分别统计南北向、东西向、存储和备份流量。</p>
+      <div class="example"><h3>例 1：响应带宽</h3><strong>平均吞吐（Gbps）≈ 峰值 QPS × 平均响应字节数 × 8 ÷ 10⁹</strong><br>1000 QPS × 50KB × 8 ≈ 0.4Gbps。若按 3 倍余量估约 1.2Gbps，再叠加内部调用、复制和备份流量，选择 10GbE 接入是容量层级选择，不是说应用会持续跑满 10GbE。<br><strong>活跃请求近似值 = QPS × 平均响应秒数</strong>。1000 QPS × 0.2s ≈ 200 个活跃请求；它不等于 TCP 连接数，因为 Keep-Alive 会复用连接。</div>
+      <div class="example"><h3>例 2：小包与大包</h3>吞吐相同时，小包会产生更高 PPS 和更多协议开销。交换机、网卡、虚拟交换机和 conntrack 可能先撞到 PPS 或连接表上限，而不是带宽上限。大 MTU / Jumbo Frame 能减少部分开销，但必须保证端到端一致；Overlay 封装还会占用额外头部空间。</div>
+      <div class="table-wrap"><table>
+        <tr><th>规划项</th><th>需要的数据</th><th>典型验证方式</th></tr>
+        <tr><td><strong>南北向带宽</strong></td><td>入口 QPS、请求/响应大小、下载流量、峰值系数</td><td>压测入口、观察 LB / 网卡吞吐和丢包，不只看平均值</td></tr>
+        <tr><td><strong>东西向带宽</strong></td><td>单次请求内部扇出、RPC 大小、缓存与数据库访问</td><td>调用链统计扇出，按节点和 Leaf 链路观察热点</td></tr>
+        <tr><td><strong>存储与备份</strong></td><td>副本写入、重建速率、每日变化量、恢复窗口</td><td>避免与业务争用；必要时独立网络、QoS 或限速</td></tr>
+        <tr><td><strong>连接能力</strong></td><td>并发连接、新建连接/s、空闲超时、NAT 端口范围</td><td>观察 conntrack、SNAT 端口、LB 连接表、应用连接池</td></tr>
+        <tr><td><strong>时延与丢包</strong></td><td>跨可用区 RTT、应用超时、重传率、尾延迟</td><td>连续探测并看 p95/p99；一次 ping 成功不能证明健康</td></tr>
+      </table></div>
+    </div>
+
+    <div class="section">
+      <h2>六、网络排障：按层走，不要一上来就重启</h2>
+      <p>先确定影响范围：一个 Pod、一个节点、一个机架，还是全部用户？再对比正常与异常路径。以下工具是“观察手段”，不是每一步都必须执行。</p>
+      <div class="table-wrap"><table>
+        <tr><th>顺序</th><th>要验证的问题</th><th>常用线索 / 工具</th></tr>
+        <tr><td><strong>1. 物理与网卡</strong></td><td>链路是否 Up？速率/双工是否协商正确？</td><td><code>ethtool</code>、交换机端口计数、光功率、CRC、drop、flap</td></tr>
+        <tr><td><strong>2. 地址与邻居</strong></td><td>IP、掩码是否正确？同网段邻居能否学到？</td><td><code>ip addr</code>、<code>ip neigh</code>、ARP/NDP、VLAN</td></tr>
+        <tr><td><strong>3. 路由与 MTU</strong></td><td>去程和回程路由是否存在？大包是否被丢弃？</td><td><code>ip route</code>、<code>traceroute</code> / <code>tracepath</code>、DF 位 ping</td></tr>
+        <tr><td><strong>4. DNS</strong></td><td>能否解析？结果是否正确？不同节点是否一致？</td><td><code>dig</code>、<code>nslookup</code>、CoreDNS 日志与上游 DNS</td></tr>
+        <tr><td><strong>5. TCP / UDP</strong></td><td>端口是否监听？握手是否完成？策略是否拒绝？</td><td><code>ss</code>、<code>curl -v</code>、<code>nc</code>、conntrack、防火墙记录</td></tr>
+        <tr><td><strong>6. TLS / HTTP</strong></td><td>证书、SNI、协议、状态码和超时是否符合预期？</td><td><code>openssl s_client</code>、<code>curl -v</code>、入口和应用日志</td></tr>
+        <tr><td><strong>7. 抓包与指标</strong></td><td>包在哪一段消失？是否重传、乱序或零窗口？</td><td><code>tcpdump</code>、Wireshark、流日志、重传率、p95/p99 RTT</td></tr>
+      </table></div>
+      <div class="example warning"><h3>ping 通或不通，都不能单独下结论</h3>ping 使用 ICMP，可能被策略禁用；ping 通只说明当时这条路径的 ICMP 可达，不证明 DNS、TCP、TLS、应用和带宽都正常。生产抓包还可能包含用户数据，应先获授权、限制范围、脱敏并控制保存周期。</div>
+    </div>
+
+    <div class="section">
+      <h2>七、网络监控与上线检查单</h2>
+      <div class="cards">
+        <div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>应该长期观察</h3></div><ul><li>• 吞吐、PPS、端口利用率与超配热点</li><li>• 接口 error / drop / CRC / flap</li><li>• TCP 重传、RTT、连接建立失败</li><li>• LB 后端健康、连接数、4xx/5xx</li><li>• DNS 延迟与失败、证书有效期</li><li>• BGP 邻居和路由数量变化</li></ul></div>
+        <div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>上线前验证</h3></div><ul><li>• 地址、VLAN、路由和域名有台账</li><li>• 防火墙最小放行，有明确责任人</li><li>• 双链路、双设备切换经过测试</li><li>• 超时、重试、限流和连接池成组配置</li><li>• MTU 与跨节点、跨可用区路径已验证</li><li>• 回滚包含 DNS TTL 和配置传播时间</li></ul></div>
+        <div class="card"><div class="card-header"><div class="card-dot rose"></div><h3>常见误区</h3></div><ul><li>• 只看带宽，不看 PPS、连接表和延迟</li><li>• 把 DNS 当毫秒级故障切换工具</li><li>• 到处开启自动重试，放大故障</li><li>• Overlay 排障时完全跳过 Underlay</li><li>• 只放通去程，忘记回程和有状态策略</li><li>• NetworkPolicy 写完未验证 CNI 是否支持</li></ul></div>
+      </div>
+    </div>
+
+    <p class="footer">集群学习笔记 · 网络篇<br>先画请求链路，再画故障域；先验证 DNS / 路由 / 连接，再判断是不是应用问题。</p>
+  </div>
+
+  <script>
+    async function capture() {
+      const el = document.getElementById('report-container');
+      const r = el.getBoundingClientRect();
+      const pad = 32;
+      return html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: e => e.classList && (e.classList.contains('toolbar') || e.classList.contains('doc-nav')), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+    }
+    function feedback(btn, text) { const orig = btn.dataset.orig || btn.textContent; btn.dataset.orig = orig; btn.textContent = text; setTimeout(() => btn.textContent = orig, 2000); }
+    async function copyAsImage(btn) { try { const canvas = await capture(); const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); feedback(btn, '✓ Copied!'); } catch (e) { feedback(btn, '✗ Failed'); } }
+    async function downloadPNG(btn) { feedback(btn, '⏳ ...'); try { const canvas = await capture(); const link = document.createElement('a'); link.download = 'cluster-network.png'; link.href = canvas.toDataURL('image/png'); link.click(); feedback(btn, '✓ Done!'); } catch (e) { feedback(btn, '✗ Failed'); } }
+    async function downloadPDF(btn) { feedback(btn, '⏳ ...'); try { const canvas = await capture(); const { jsPDF } = window.jspdf; const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait'; const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] }); pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, canvas.width, canvas.height); pdf.save('cluster-network.pdf'); feedback(btn, '✓ Done!'); } catch (e) { feedback(btn, '✗ Failed'); } }
+  </script>
+</body>
+</html>
